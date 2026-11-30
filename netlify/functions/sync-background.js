@@ -26,12 +26,18 @@
 //   SUPABASE_URL                — optional, falls back to hardcoded
 //   SUPABASE_SERVICE_ROLE_KEY   — Supabase secret key so writes bypass RLS
 //
-// quota_used adds 9 per creator (channels 5, playlistItems 3, videos 1).
-// channels.list, playlistItems.list and videos.list cost 1 unit each, so
-// that counter overstates the YouTube dashboard by about 3×. Official usage
-// is ~1,400 units per run. Two runs plus live-check (~480/day) is ~3,300,
-// under 70% of the 10,000 unit daily quota. The 9 stays what frfc_job_runs
-// already stores.
+// Two quota numbers, on purpose:
+// quota_used adds 9 per creator that reaches a channel lookup (channels 5,
+// playlistItems 3, videos 1) and is what frfc_job_runs.quota_used stores.
+// A second channels.list by stored youtube_channel_id does not add another
+// 5, so a creator who needs that fallback still contributes 9. The weight
+// stays put so the trend line matches older runs.
+// quota_units_official counts each YouTube Data API HTTP request once:
+// channels, playlistItems, videos, and that id fallback. Those methods cost
+// 1 unit each, so this is the figure on the YouTube quota dashboard. A
+// normal creator is 3; a changed @handle is 4. The weighted 9 overstates
+// the dashboard by about 3×. Two runs plus live-check stays under 70% of
+// the 10,000 unit daily quota.
 //
 // NOTE: is_live / live_video_id are deliberately NOT touched here — the
 // live-check function (every 5 min) owns those fields.
@@ -70,6 +76,61 @@ function scheduledNextRun(event) {
 
 exports.scheduledNextRun = scheduledNextRun;
 
+// Same @handle pattern the sync has always used. A /channel/UC… URL has none.
+function handleFromChannelUrl(channelUrl) {
+  const match = String(channelUrl || '').match(/@([A-Za-z0-9_.-]+)/);
+  return match ? match[1] : null;
+}
+
+function storedChannelId(creator) {
+  if (!creator || creator.youtube_channel_id == null) return null;
+  const trimmed = String(creator.youtube_channel_id).trim();
+  return trimmed || null;
+}
+
+// Next channels.list, or a terminal reason. `seen` is the previous step's
+// seen object. The id call is only planned once the handle was tried, or
+// when the URL has no @handle. An empty forHandle result is what makes the
+// caller ask for the next step; this function does not look at items.
+function channelLookupStep(creator, seen) {
+  const handle = handleFromChannelUrl(creator && creator.channel_url);
+  const channelId = storedChannelId(creator);
+  const state = seen || { handleTried: false, idTried: false };
+  if (handle && !state.handleTried) {
+    return {
+      call: { forHandle: handle },
+      seen: { handleTried: true, idTried: !!state.idTried },
+    };
+  }
+  if (channelId && !state.idTried) {
+    return {
+      call: { id: channelId },
+      seen: { handleTried: true, idTried: true },
+    };
+  }
+  if (!handle && !channelId) return { reason: 'no_handle_no_id', seen: state };
+  return { reason: 'channel_not_found_by_handle_or_id', seen: state };
+}
+
+function failureItem(creator, reason) {
+  const slug = creator && creator.slug != null ? String(creator.slug).trim() : '';
+  if (slug) return { slug, reason };
+  if (creator && creator.id != null && String(creator.id) !== '') {
+    return { id: String(creator.id), reason };
+  }
+  return { slug: null, reason };
+}
+
+function exceptionReason(error) {
+  const message = String((error && error.message) || error || '').trim().slice(0, 120);
+  return `exception:${message}`;
+}
+
+exports.handleFromChannelUrl = handleFromChannelUrl;
+exports.channelLookupStep = channelLookupStep;
+exports.failureItem = failureItem;
+exports.exceptionReason = exceptionReason;
+
 exports.handler = async (event) => {
   const nextRun = scheduledNextRun(event);
   if (!nextRun) return ok({ error: 'Forbidden' }, 403);
@@ -86,30 +147,54 @@ exports.handler = async (event) => {
 
   // 1. Fetch all creators.
   const selectRes = await fetch(
-    `${supabaseUrl}/rest/v1/frfc_streamers?select=id,name,channel_url,avatar_url,avatar_custom`,
+    `${supabaseUrl}/rest/v1/frfc_streamers?select=id,name,channel_url,avatar_url,avatar_custom,youtube_channel_id,slug`,
     { headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` } }
   );
   if (!selectRes.ok) return ok({ error: 'supabase select failed', status: selectRes.status }, 502);
   const creators = await selectRes.json();
 
-  let okCount = 0, failCount = 0, quota = 0;
+  let okCount = 0, failCount = 0, quota = 0, quotaUnitsOfficial = 0;
+  const failedItems = [];
   const videoMetricRows = [];
   const videoPublishRows = [];
 
+  function recordFail(creator, reason) {
+    failCount += 1;
+    failedItems.push(failureItem(creator, reason));
+  }
+
   for (const c of creators) {
-    const m = (c.channel_url || '').match(/@([A-Za-z0-9_.-]+)/);
-    if (!m) { failCount++; continue; }
-    const handle = m[1];
+    const opening = channelLookupStep(c, null);
+    if (!opening.call) {
+      recordFail(c, opening.reason || 'no_handle_no_id');
+      continue;
+    }
 
     try {
-      // 1. Channel metadata
+      // 1. Channel metadata. Prefer the @handle. When that URL has none, or
+      // channels.list forHandle returns no item, use the stored channel id.
+      // channel_url is left as it is. youtube_channel_id is still refreshed
+      // from the channel we actually resolved.
       quota += 5;
-      const chData = await ytFetch(ytKey, 'channels', {
-        forHandle: handle,
-        part: 'snippet,statistics,contentDetails',
-      });
-      const ch = chData.items && chData.items[0];
-      if (!ch) { failCount++; continue; }
+      let step = opening;
+      let ch = null;
+      while (step && step.call) {
+        quotaUnitsOfficial += 1;
+        const params = { part: 'snippet,statistics,contentDetails' };
+        if (step.call.forHandle) params.forHandle = step.call.forHandle;
+        else params.id = step.call.id;
+        const chData = await ytFetch(ytKey, 'channels', params);
+        const item = chData.items && chData.items[0];
+        if (item) {
+          ch = item;
+          break;
+        }
+        step = channelLookupStep(c, step.seen);
+      }
+      if (!ch) {
+        recordFail(c, (step && step.reason) || 'channel_not_found_by_handle_or_id');
+        continue;
+      }
 
       const stats = ch.statistics || {};
       const snippet = ch.snippet || {};
@@ -144,6 +229,7 @@ exports.handler = async (event) => {
       if (uploadsPlaylist) {
         try {
           quota += 3;
+          quotaUnitsOfficial += 1;
           const plData = await ytFetch(ytKey, 'playlistItems', {
             playlistId: uploadsPlaylist,
             part: 'snippet',
@@ -173,6 +259,7 @@ exports.handler = async (event) => {
             // scheduled livestreams in the process.
             try {
               quota += 1;
+              quotaUnitsOfficial += 1;
               const ids = vids.map(v => v.videoId).join(',');
               const vidData = await ytFetch(ytKey, 'videos', { id: ids, part: 'snippet,statistics,liveStreamingDetails' });
               const items = vidData.items || [];
@@ -254,7 +341,10 @@ exports.handler = async (event) => {
           body: JSON.stringify(update),
         }
       );
-      if (!patchRes.ok) { failCount++; continue; }
+      if (!patchRes.ok) {
+        recordFail(c, `patch_failed_${patchRes.status}`);
+        continue;
+      }
 
       // 6. Record subscriber history
       if (update.subscriber_count > 0) {
@@ -272,7 +362,7 @@ exports.handler = async (event) => {
 
       okCount++;
     } catch (e) {
-      failCount++;
+      recordFail(c, exceptionReason(e));
     }
   }
 
@@ -310,6 +400,10 @@ exports.handler = async (event) => {
     items_processed: okCount,
     items_failed: failCount,
     quota_used: quota,
+    details: {
+      failed_items: failedItems,
+      quota_units_official: quotaUnitsOfficial,
+    },
   });
 
   return ok({
@@ -317,6 +411,7 @@ exports.handler = async (event) => {
     ok: okCount,
     fail: failCount,
     quota,
+    quota_units_official: quotaUnitsOfficial,
     videoMetricsRecorded: videoMetricRows.length,
     videosRecorded,
     videosMigrationRequired,
@@ -389,14 +484,28 @@ async function startJobRun(supabaseUrl, sbKey, jobType) {
   } catch (e) { return null; }
 }
 
+function sendJobRunPatch(supabaseUrl, sbKey, jobRunId, body) {
+  return fetch(`${supabaseUrl}/rest/v1/frfc_job_runs?id=eq.${jobRunId}`, {
+    method: 'PATCH',
+    headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify(body),
+  });
+}
+
 async function finishJobRun(supabaseUrl, sbKey, jobRunId, patch) {
   if (!jobRunId) return;
+  const sent = { ...patch, finished_at: new Date().toISOString() };
   try {
-    await fetch(`${supabaseUrl}/rest/v1/frfc_job_runs?id=eq.${jobRunId}`, {
-      method: 'PATCH',
-      headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ ...patch, finished_at: new Date().toISOString() }),
-    });
+    const res = await sendJobRunPatch(supabaseUrl, sbKey, jobRunId, sent);
+    // details is new. Until that migration is applied, PostgREST rejects
+    // the column and the row would stay "running". Retry the same patch
+    // without it. Any other error stays best-effort, as before.
+    if (!res || res.ok || sent.details == null) return;
+    const body = await res.text();
+    if (!isSchemaMissing(res.status, body)) return;
+    const retry = { ...sent };
+    delete retry.details;
+    await sendJobRunPatch(supabaseUrl, sbKey, jobRunId, retry);
   } catch (e) { /* non-critical */ }
 }
 

@@ -207,6 +207,31 @@ admin-only.
 Note: SELECT is still public — pending submissions (incl. channel URLs) are readable by
 anyone. Low-sensitivity, left open because the submit flow reads for duplicate detection.
 
+#### `frfc_job_runs` — scheduled function health
+Created in `supabase/migrations/20260808061927_create_articles_and_job_runs.sql`.
+Columns: `job_type`, `started_at`, `finished_at`, `status`
+(`running|success|partial|failed`), `items_processed`, `items_failed`,
+`quota_used` (weighted; sync-background stores 9 per creator that reaches a
+channel lookup), `error_summary` (jsonb). RLS: SELECT for `health.view`
+(`supabase/migrations/20260827071419_retrofit_editorial_queue_logs_health_rls.sql`).
+The service role writes the rows.
+
+`details` (jsonb) is added by
+`supabase/migrations/20261130082800_add_frfc_job_runs_details.sql`.
+**Not applied by deploy.** Run that file in the SQL editor after merge.
+`sync-background.js` stores `{ failed_items, quota_units_official }` there.
+`failed_items` entries are `{ slug, reason }`, or `{ id, reason }` when the
+creator has no slug. Reasons are short: `no_handle_no_id`,
+`channel_not_found_by_handle_or_id`, `patch_failed_<status>`,
+`exception:<message>` (message trimmed to 120 characters).
+`quota_units_official` counts YouTube Data API requests (1 unit each),
+including a `channels.list` by `youtube_channel_id` when the @handle is
+missing or returns no item. `quota_used` stays the weighted 9. If `details`
+is not there yet, the job-run update is retried without it and the sync
+still finishes. Undo with
+`supabase/migrations/20261130082800_add_frfc_job_runs_details.rollback.sql`
+(`alter table public.frfc_job_runs drop column if exists details`).
+
 ---
 
 ### Matchday speed (migration not applied by deploy)

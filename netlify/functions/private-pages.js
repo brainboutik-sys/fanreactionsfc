@@ -38,6 +38,17 @@ function eventPathname(event) {
   return (event && event.path) || '';
 }
 
+// Public index.html does not load the admin YouTube sync patch. /admin
+// and /account do, ahead of app.js, so a full page load has the helpers
+// before the SPA boots. Fingerprinted app.js is /assets/js/app.<hash>.js.
+function injectAdminSyncPatch(html) {
+  if (html.includes('admin-sync-patch.js')) return html;
+  const tag = '  <script src="/js/lib/admin-sync-patch.js" defer></script>\n';
+  const re = /<script\s+src="[^"]*\/app(?:\.[a-f0-9]{12})?\.js"[^>]*>\s*<\/script>/;
+  if (!re.test(html)) return html;
+  return html.replace(re, (match) => tag + match);
+}
+
 function applyPage(html, { title, description, url, bodyHtml }) {
   let out = html;
   out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
@@ -108,6 +119,6 @@ exports.handler = async (event) => {
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex, nofollow',
     },
-    body: applyPage(html, { title, description, url, bodyHtml }),
+    body: injectAdminSyncPatch(applyPage(html, { title, description, url, bodyHtml })),
   };
 };

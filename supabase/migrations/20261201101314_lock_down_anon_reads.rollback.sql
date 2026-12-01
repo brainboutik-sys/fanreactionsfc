@@ -1,4 +1,4 @@
--- Undo supabase/migrations/20261201102000_lock_down_anon_reads.sql.
+-- Undo supabase/migrations/20261201101314_lock_down_anon_reads.sql.
 -- Not applied by the app or by CI. Run this only to restore the previous
 -- anon access. It does not move or rename storage objects, and it does
 -- not change storage.buckets.public.

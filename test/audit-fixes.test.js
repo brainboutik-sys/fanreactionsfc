@@ -258,6 +258,8 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
     assert.match(account.body, /<h1 class="page-hero-title">Account<\/h1>/);
     assert.match(account.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/account"/);
     assert.match(account.body, /src="\/js\/app\.js"/);
+    assert.ok(account.body.indexOf('/js/lib/admin-sync-patch.js') > 0);
+    assert.ok(account.body.indexOf('/js/lib/admin-sync-patch.js') < account.body.indexOf('/js/app.js'));
     assert.doesNotMatch(account.body, /Discover the best football/);
     assert.doesNotMatch(account.body, /<p class="subtitle">Loading/);
 
@@ -267,6 +269,8 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
     assert.equal(admin.headers['X-Robots-Tag'], 'noindex, nofollow');
     assert.match(admin.body, /<h1 class="page-hero-title">Admin<\/h1>/);
     assert.match(admin.body, /src="\/js\/app\.js"/);
+    assert.ok(admin.body.indexOf('/js/lib/admin-sync-patch.js') > 0);
+    assert.ok(admin.body.indexOf('/js/lib/admin-sync-patch.js') < admin.body.indexOf('/js/app.js'));
     assert.match(admin.body, /name="robots" content="noindex, nofollow"/);
   });
 });

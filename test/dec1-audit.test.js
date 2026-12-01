@@ -33,6 +33,7 @@ function walkSources(dir) {
 
 test('public HTML does not reference admin css or js', async () => {
   assert.doesNotMatch(indexHtml, /(?:href|src)="[^"]*admin\.(?:css|js)"/);
+  assert.equal(indexHtml.includes('admin-sync-patch'), false);
   const { handler } = require('../netlify/functions/home.js');
   const prev = process.cwd();
   process.chdir(root);
@@ -40,6 +41,7 @@ test('public HTML does not reference admin css or js', async () => {
     const res = await handler({ path: '/' });
     assert.equal(res.statusCode, 200);
     assert.doesNotMatch(res.body, /(?:href|src)="[^"]*admin\.(?:css|js)"/);
+    assert.equal(res.body.includes('admin-sync-patch'), false);
     assert.equal(res.headers['Cache-Control'], 'public, max-age=300, s-maxage=300');
   } finally {
     process.chdir(prev);

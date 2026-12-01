@@ -1,5 +1,6 @@
 /* FanReactionsFC — payload for the in-browser admin YouTube sync.
-   Loaded before app.js (see index.html). admin.js calls these when an
+   Loaded on /admin and /account only: private-pages.js injects the tag,
+   and app.js loads it before admin.js. admin.js calls these when an
    admin clicks "Run YouTube Sync Now". Node tests require this file.
 
    sync-background.js never writes is_live or live_video_id. Those columns

@@ -219,11 +219,63 @@ test('runSync sends the omitted patch and does not decide live state', () => {
   assert.doesNotMatch(code, /liveStreamingDetails/);
 
   const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const libAt = indexHtml.indexOf('/js/lib/admin-sync-patch.js');
-  const appAt = indexHtml.indexOf('/js/app.js');
-  assert.ok(libAt > 0 && appAt > libAt);
+  assert.equal(indexHtml.includes('admin-sync-patch.js'), false);
 
   const reset = functionSource(adminJs.replace('function resetAllLive', 'async function resetAllLive'), 'resetAllLive');
   assert.match(reset, /is_live: false/);
   assert.match(reset, /live_video_id: null/);
+});
+
+test('the sync patch script loads only on /admin and /account, before admin.js', async () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.equal(indexHtml.includes('admin-sync-patch'), false);
+  assert.equal(appJs.split("script.src = '/js/lib/admin-sync-patch.js';").length - 1, 1);
+  assert.equal(appJs.match(/loadAdminSyncPatch\(/g).length, 3);
+
+  const renderAccount = functionSource(appJs, 'renderAccount');
+  assert.match(renderAccount, /loadAdminStylesheet\(\);\n  loadAdminSyncPatch\(\);/);
+
+  const renderAdmin = functionSource(appJs, 'renderAdmin');
+  const patchAt = renderAdmin.indexOf('await patchReady');
+  const adminAt = renderAdmin.indexOf('await loadAdminAssets()');
+  assert.ok(patchAt > 0 && adminAt > patchAt);
+  assert.match(renderAdmin, /const patchReady = loadAdminSyncPatch\(\);/);
+
+  const privateSrc = fs.readFileSync(path.join(ROOT, 'netlify/functions/private-pages.js'), 'utf8');
+  assert.match(privateSrc, /script src="\/js\/lib\/admin-sync-patch\.js"/);
+  const funcs = fs.readdirSync(path.join(ROOT, 'netlify/functions')).filter((name) => name.endsWith('.js'));
+  for (const name of funcs) {
+    if (name === 'private-pages.js') continue;
+    const src = fs.readFileSync(path.join(ROOT, 'netlify/functions', name), 'utf8');
+    assert.equal(src.includes('admin-sync-patch'), false, name);
+  }
+
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevCwd = process.cwd();
+  process.chdir(ROOT);
+  try {
+    const home = await require('../netlify/functions/home.js').handler({ path: '/' });
+    const rankings = await require('../netlify/functions/rankings.js').handler({ path: '/rankings' });
+    const privacy = await require('../netlify/functions/privacy.js').handler({ path: '/privacy' });
+    const discover = await require('../netlify/functions/discover.js').handler({ path: '/discover' });
+    for (const res of [home, rankings, privacy, discover]) {
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.includes('admin-sync-patch'), false);
+    }
+
+    const { handler } = require('../netlify/functions/private-pages.js');
+    const account = await handler({ path: '/account' });
+    const admin = await handler({ path: '/admin' });
+    for (const res of [account, admin]) {
+      assert.equal(res.statusCode, 200);
+      const patchAtHtml = res.body.indexOf('/js/lib/admin-sync-patch.js');
+      const appAt = res.body.indexOf('/js/app.js');
+      assert.ok(patchAtHtml > 0 && appAt > patchAtHtml);
+    }
+  } finally {
+    process.chdir(prevCwd);
+    if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
 });

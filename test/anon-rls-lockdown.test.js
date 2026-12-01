@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const migrationPath = path.join(root, 'supabase/migrations/20261201102000_lock_down_anon_reads.sql');
-const rollbackPath = path.join(root, 'supabase/migrations/20261201102000_lock_down_anon_reads.rollback.sql');
+const migrationPath = path.join(root, 'supabase/migrations/20261201101314_lock_down_anon_reads.sql');
+const rollbackPath = path.join(root, 'supabase/migrations/20261201101314_lock_down_anon_reads.rollback.sql');
 const migration = fs.readFileSync(migrationPath, 'utf8');
 const rollback = fs.readFileSync(rollbackPath, 'utf8');
 const appJs = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');

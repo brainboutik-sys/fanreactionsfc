@@ -4535,6 +4535,7 @@ async function loadUserProfile(userId) {
 
 async function renderAccount() {
   loadAdminStylesheet();
+  loadAdminSyncPatch();
   if (!currentUser) return renderAuthRequired('access your account settings');
   const app = document.getElementById('app');
   app.innerHTML = `
@@ -4879,8 +4880,10 @@ async function saveAccount() {
   }
 }
 
-// Admin CSS and JS stay off public pages. /account needs the stylesheet;
-// /admin needs the stylesheet and admin.js. Idempotent.
+// Admin CSS, admin.js, and the YouTube sync patch stay off public pages.
+// /account needs the stylesheet and the patch script. /admin needs those
+// plus admin.js, and the patch must finish loading before admin.js runs.
+// Idempotent.
 function loadAdminStylesheet() {
   if (document.getElementById('adminStylesheet')) return;
   const link = document.createElement('link');
@@ -4895,6 +4898,28 @@ function loadAdminStylesheet() {
 function unloadAdminStylesheet() {
   const link = document.getElementById('adminStylesheet');
   if (link) link.remove();
+}
+
+// Loads the YouTube sync helpers on /admin and /account. The string below
+// is rewritten by netlify/fingerprint-assets.js. Keep the quotes as they are.
+let _adminSyncPatchPromise = null;
+function loadAdminSyncPatch() {
+  if (typeof adminSyncChannelPatch === 'function') return Promise.resolve();
+  if (_adminSyncPatchPromise) return _adminSyncPatchPromise;
+  _adminSyncPatchPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '/js/lib/admin-sync-patch.js';
+    script.onload = () => {
+      if (typeof adminSyncChannelPatch === 'function') resolve();
+      else {
+        _adminSyncPatchPromise = null;
+        reject(new Error('Failed to load admin-sync-patch.js'));
+      }
+    };
+    script.onerror = () => { _adminSyncPatchPromise = null; reject(new Error('Failed to load admin-sync-patch.js')); };
+    document.body.appendChild(script);
+  });
+  return _adminSyncPatchPromise;
 }
 
 // Loads js/admin.js on first visit to /admin instead of shipping it (and
@@ -4919,9 +4944,11 @@ function loadAdminAssets() {
 // ── Render: Admin ────────────────────────────────────────────────────────
 async function renderAdmin() {
   loadAdminStylesheet();
+  const patchReady = loadAdminSyncPatch();
   if (!currentUser) return renderAuthRequired('open the admin panel');
   document.getElementById('app').innerHTML = '<div class="container section-message"><div style="color:var(--text-dim);font-size:var(--fs-base)">Loading admin…</div></div>';
   try {
+    await patchReady;
     await loadAdminAssets();
   } catch (e) {
     document.getElementById('app').innerHTML = '<div class="container section-message"><p>Admin module failed to load.</p></div>';

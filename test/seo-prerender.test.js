@@ -402,6 +402,15 @@ test('sitemap omits lastmod on static URLs and stays 200 without a service key',
     assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/tools<\/loc>/);
     assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/tools\/generator<\/loc>/);
     assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/submit<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/community\/features<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/contact<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/privacy<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/cookies<\/loc>/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/admin/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/account/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/streamwall/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/terms/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/newsletter\//);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/directory<\/loc>/);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/tools\/<\/loc>/);
     const staticBlock = res.body.split('<url>')[1];
@@ -693,7 +702,7 @@ test('article og:image and og:image:secure_url are the cover, once each', async 
       assert.equal(secure.length, 1);
       assert.equal(images[0][1], cover);
       assert.equal(secure[0][1], cover);
-      assert.equal(res.body.includes('og-social-card.jpg'), false);
+      assert.equal(res.body.includes('og-social-card'), false);
       const widths = [...res.body.matchAll(/<meta property="og:image:width" content="([^"]*)"/g)];
       const heights = [...res.body.matchAll(/<meta property="og:image:height" content="([^"]*)"/g)];
       assert.equal(widths.length, 1);
@@ -741,7 +750,7 @@ test('a YouTube thumbnail cover is the og:image and is not claimed as 1200x630',
       assert.equal(secure[0][1], thumb);
       assert.doesNotMatch(res.body, /property="og:image:width"/);
       assert.doesNotMatch(res.body, /property="og:image:height"/);
-      assert.equal(res.body.includes('og-social-card.jpg'), false);
+      assert.equal(res.body.includes('og-social-card'), false);
     });
   } finally {
     global.fetch = origFetch;

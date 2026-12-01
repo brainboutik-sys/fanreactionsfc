@@ -8,11 +8,11 @@
 //
 // Original /js and /css files stay in place and keep max-age=0 (see
 // netlify.toml). Anything this script misses still revalidates, so it
-// cannot be pinned to stale bytes. HTML documents use
-// Cache-Control: max-age=0, must-revalidate, so a browser cannot keep a
-// page that points at a hash from a previous deploy. Fingerprinted files
-// are immutable: a given URL never changes bytes. A stale cache therefore
-// cannot pair one deploy's HTML with another deploy's script.
+// cannot be pinned to stale bytes. Public HTML is cached for 5 minutes
+// (Cache-Control: public, max-age=300, s-maxage=300). Fingerprinted files
+// are immutable: a given URL never changes bytes, so that short HTML cache
+// still names the script bytes it was published with. /admin and /account
+// stay private, no-store.
 //
 // Netlify's build runs this. Local `netlify dev` (CONTEXT=dev) skips it
 // so the working tree is not rewritten. Set FINGERPRINT_ASSETS=1 to run
@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ADMIN_LOADER = "script.src = '/js/admin.js';";
+const ADMIN_CSS_LOADER = "link.href = '/css/admin.css';";
 
 function sha12(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
@@ -53,10 +54,24 @@ function fingerprintRoot(root) {
 
   refs.add('/js/admin.js');
   const originals = {};
-  for (const urlPath of refs) {
+  function readOne(urlPath) {
+    if (originals[urlPath]) return;
     const disk = path.join(root, urlPath.slice(1));
     if (!fs.existsSync(disk)) throw new Error('missing asset ' + urlPath);
     originals[urlPath] = fs.readFileSync(disk);
+  }
+  for (const urlPath of refs) readOne(urlPath);
+
+  if (!originals['/js/app.js']) throw new Error('index.html does not reference /js/app.js');
+  const appText = originals['/js/app.js'].toString('utf8');
+  if (!appText.includes(ADMIN_LOADER)) {
+    throw new Error('app.js admin loader string not found; refusing to fingerprint');
+  }
+  // Public HTML does not link admin.css. Hash it when app.js loads it on
+  // /admin and /account, the same way admin.js is hashed.
+  if (appText.includes(ADMIN_CSS_LOADER)) {
+    refs.add('/css/admin.css');
+    readOne('/css/admin.css');
   }
 
   const urls = {};
@@ -68,13 +83,13 @@ function fingerprintRoot(root) {
     bodies[urlPath] = originals[urlPath];
   }
 
-  if (!originals['/js/app.js']) throw new Error('index.html does not reference /js/app.js');
-  const appText = originals['/js/app.js'].toString('utf8');
-  if (!appText.includes(ADMIN_LOADER)) {
-    throw new Error('app.js admin loader string not found; refusing to fingerprint');
-  }
   if (!urls['/js/admin.js']) throw new Error('admin.js was not hashed');
-  const rewrittenApp = Buffer.from(appText.replaceAll(ADMIN_LOADER, `script.src = '${urls['/js/admin.js']}';`));
+  let rewritten = appText.replaceAll(ADMIN_LOADER, `script.src = '${urls['/js/admin.js']}';`);
+  if (appText.includes(ADMIN_CSS_LOADER)) {
+    if (!urls['/css/admin.css']) throw new Error('admin.css was not hashed');
+    rewritten = rewritten.replaceAll(ADMIN_CSS_LOADER, `link.href = '${urls['/css/admin.css']}';`);
+  }
+  const rewrittenApp = Buffer.from(rewritten);
   const appHash = sha12(rewrittenApp);
   urls['/js/app.js'] = fingerUrl('/js/app.js', appHash);
   bodies['/js/app.js'] = rewrittenApp;

@@ -88,6 +88,8 @@ test('fingerprint of the real index.html rewrites every stylesheet and script', 
   assert.doesNotMatch(index, /(?:src|href)="\/(?:js|css)\//);
   const app = fs.readFileSync(path.join(root, result.urls['/js/app.js'].slice(1)), 'utf8');
   assert.match(app, /script\.src = '\/assets\/js\/admin\.[a-f0-9]{12}\.js'/);
+  assert.match(app, /link\.href = '\/assets\/css\/admin\.[a-f0-9]{12}\.css'/);
+  assert.doesNotMatch(app, /link\.href = '\/css\/admin\.css'/);
   assert.equal(fs.readFileSync(path.join(repo, 'index.html'), 'utf8').includes('/assets/js/app.'), false);
 });
 

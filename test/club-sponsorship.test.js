@@ -161,7 +161,7 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
     installFetch([{
       creator_id: 'paid',
       starts_at: '2026-10-01T00:00:00Z',
-      ends_at: '2026-12-01T00:00:00Z',
+      ends_at: '2027-06-01T00:00:00Z',
     }]);
     await withCwd(async () => {
       const res = await og.handler({ path: '/clubs/liverpool' });

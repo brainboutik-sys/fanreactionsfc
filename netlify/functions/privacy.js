@@ -205,8 +205,8 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': 'public, s-maxage=3600, must-revalidate',
+      'Cache-Control': 'public, max-age=300, s-maxage=300',
+      'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
     },
     body: applyPage(html, { title, description, url, bodyHtml, jsonLd }),
   };

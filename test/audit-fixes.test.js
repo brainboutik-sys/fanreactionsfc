@@ -28,9 +28,8 @@ test('homepage H1 has a space between football and creators', async () => {
   await withCwd(async () => {
     const res = await handler({ path: '/' });
     assert.match(res.body, /football<br> creators/);
-    assert.match(res.headers['Cache-Control'], /max-age=0/);
-    assert.match(res.headers['Cache-Control'], /must-revalidate/);
-    assert.match(res.headers['Netlify-CDN-Cache-Control'], /s-maxage=/);
+    assert.equal(res.headers['Cache-Control'], 'public, max-age=300, s-maxage=300');
+    assert.equal(res.headers['Netlify-CDN-Cache-Control'], 'public, s-maxage=300');
   });
 });
 
@@ -253,6 +252,7 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
 
     const account = await handler({ path: '/account' });
     assert.equal(account.statusCode, 200);
+    assert.equal(account.headers['Cache-Control'], 'private, no-store');
     assert.equal(account.headers['X-Robots-Tag'], 'noindex, nofollow');
     assert.match(account.body, /name="robots" content="noindex, nofollow"/);
     assert.match(account.body, /<h1 class="page-hero-title">Account<\/h1>/);
@@ -263,6 +263,7 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
 
     const admin = await handler({ path: '/admin/creators' });
     assert.equal(admin.statusCode, 200);
+    assert.equal(admin.headers['Cache-Control'], 'private, no-store');
     assert.equal(admin.headers['X-Robots-Tag'], 'noindex, nofollow');
     assert.match(admin.body, /<h1 class="page-hero-title">Admin<\/h1>/);
     assert.match(admin.body, /src="\/js\/app\.js"/);

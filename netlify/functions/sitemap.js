@@ -102,6 +102,10 @@ const STATIC_URLS = [
   { loc: SITE_URL + '/tools', priority: '0.5', changefreq: 'monthly' },
   { loc: SITE_URL + '/tools/generator', priority: '0.5', changefreq: 'monthly' },
   { loc: SITE_URL + '/submit', priority: '0.3', changefreq: 'monthly' },
+  { loc: SITE_URL + '/community/features', priority: '0.5', changefreq: 'weekly' },
+  { loc: SITE_URL + '/contact', priority: '0.3', changefreq: 'monthly' },
+  { loc: SITE_URL + '/privacy', priority: '0.3', changefreq: 'monthly' },
+  { loc: SITE_URL + '/cookies', priority: '0.3', changefreq: 'monthly' },
 ];
 
 exports.handler = async () => {

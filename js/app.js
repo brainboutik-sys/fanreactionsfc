@@ -278,7 +278,7 @@ function updateNavActive(path) {
   });
 }
 
-const DEFAULT_OG_IMAGE = 'https://fanreactionsfc.com/img/og-social-card.jpg';
+const DEFAULT_OG_IMAGE = 'https://fanreactionsfc.com/img/og-social-card.2df767b8cd4c.jpg';
 
 // Bump this whenever the newsletter opt-in copy changes materially — stored
 // with every consent_log row so we can always tell what a subscriber agreed to.
@@ -393,6 +393,7 @@ function handleRoute() {
   // experience — renderStreamwall() owns re-entering it, but any OTHER
   // route must restore chrome, or navigating away would leave it hidden.
   if (path !== '/streamwall' && typeof swExitFullscreen === 'function') swExitFullscreen();
+  if (path !== '/account' && !path.startsWith('/admin')) unloadAdminStylesheet();
   window.scrollTo(0, 0);
 
   // Update nav active state
@@ -1277,11 +1278,11 @@ function renderHome() {
     <!-- Hero -->
     <section class="hero">
       ${skipHeroVideo ? '' : `
-      <video class="hero-video" autoplay muted loop playsinline poster="/img/hero-bg.jpg">
+      <video class="hero-video" autoplay muted loop playsinline poster="/img/hero-bg.591229d52871.jpg">
         <source src="/img/videos/header-video.mp4" type="video/mp4">
       </video>`}
       <div class="container">
-        <img src="/img/logo-wide.png" alt="FanReactionsFC" class="hero-logo">
+        <picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="hero-logo"></picture>
         <h1>Discover the best football<br> creators on <span class="accent">YouTube</span></h1>
         <p class="subtitle">The definitive database of football YouTubers. Ranked daily.</p>
         <div class="search-wrap">
@@ -4529,6 +4530,7 @@ async function loadUserProfile(userId) {
 }
 
 async function renderAccount() {
+  loadAdminStylesheet();
   if (!currentUser) return renderAuthRequired('access your account settings');
   const app = document.getElementById('app');
   app.innerHTML = `
@@ -4872,6 +4874,24 @@ async function saveAccount() {
   }
 }
 
+// Admin CSS and JS stay off public pages. /account needs the stylesheet;
+// /admin needs the stylesheet and admin.js. Idempotent.
+function loadAdminStylesheet() {
+  if (document.getElementById('adminStylesheet')) return;
+  const link = document.createElement('link');
+  link.id = 'adminStylesheet';
+  link.rel = 'stylesheet';
+  // netlify/fingerprint-assets.js rewrites this exact string in the
+  // fingerprinted copy of app.js. Keep the quotes as they are.
+  link.href = '/css/admin.css';
+  document.head.appendChild(link);
+}
+
+function unloadAdminStylesheet() {
+  const link = document.getElementById('adminStylesheet');
+  if (link) link.remove();
+}
+
 // Loads js/admin.js on first visit to /admin instead of shipping it (and
 // its window.Admin API) to every page load. Idempotent — safe to call on
 // every renderAdmin(); subsequent calls resolve immediately once loaded.
@@ -4893,6 +4913,7 @@ function loadAdminAssets() {
 
 // ── Render: Admin ────────────────────────────────────────────────────────
 async function renderAdmin() {
+  loadAdminStylesheet();
   if (!currentUser) return renderAuthRequired('open the admin panel');
   document.getElementById('app').innerHTML = '<div class="container section-message"><div style="color:var(--text-dim);font-size:var(--fs-base)">Loading admin…</div></div>';
   try {
@@ -6340,7 +6361,7 @@ function renderFooter() {
         ${newsletterSignupHTML('site_footer')}
         <div class="footer-grid">
           <div>
-            <div class="footer-brand"><img src="/img/logo-wide.png" alt="FanReactionsFC" class="footer-logo"></div>
+            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
             <div class="footer-desc">The definitive database of football YouTubers across Europe's top leagues. Editorially curated by @fanreactionsfc.</div>
           </div>
           <div class="footer-col">

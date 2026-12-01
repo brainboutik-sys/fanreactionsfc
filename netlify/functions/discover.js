@@ -96,7 +96,7 @@ function ssrFooter(clubs) {
       <div class="container">
         <div class="footer-grid">
           <div>
-            <div class="footer-brand"><img src="/img/logo-wide.png" alt="FanReactionsFC" class="footer-logo"></div>
+            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
             <div class="footer-desc">The definitive database of football YouTubers across Europe's top leagues.</div>
           </div>
           <div class="footer-col">
@@ -125,7 +125,7 @@ function siteGraph() {
       '@id': SITE_URL + '/#organization',
       name: 'FanReactionsFC',
       url: SITE_URL,
-      logo: SITE_URL + '/img/logo-wide.png',
+      logo: SITE_URL + '/img/logo-wide.93482c78bb94.png',
       sameAs: [
         'https://www.youtube.com/@fanreactionsfc',
         'https://x.com/fanreactionsfc',
@@ -270,8 +270,8 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': 'public, s-maxage=300, must-revalidate',
+      'Cache-Control': 'public, max-age=300, s-maxage=300',
+      'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
     },
     body: applyPage(html, { title, description, url, bodyHtml, jsonLd }),
   };

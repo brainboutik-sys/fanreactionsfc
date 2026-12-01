@@ -4520,8 +4520,12 @@ async function loadUserProfile(userId) {
     country: '', bio: '', notify_live: false, notify_weekly: true,
   };
   try {
-    const url = `${SUPABASE_URL}/rest/v1/frfc_user_profiles?select=*&user_id=eq.${userId}&limit=1`;
-    const res = await fetch(url, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    // Own-row RLS needs the signed-in JWT. The publishable key is anon.
+    const { data: { session } } = await sb.auth.getSession();
+    const token = session && session.access_token;
+    if (!token) return emptyProfile;
+    const url = `${SUPABASE_URL}/rest/v1/frfc_user_profiles?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`;
+    const res = await fetch(url, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } });
     if (!res.ok) return emptyProfile;
     const rows = await res.json();
     return rows[0] || emptyProfile;
@@ -4833,7 +4837,8 @@ async function removeAvatar() {
 async function upsertProfile(patch) {
   const body = { user_id: currentUser.id, updated_at: new Date().toISOString(), ...patch };
   const { data: { session } } = await sb.auth.getSession();
-  const token = session?.access_token || SUPABASE_KEY;
+  const token = session && session.access_token;
+  if (!token) return new Response('Sign in required', { status: 401 });
   const res = await fetch(`${SUPABASE_URL}/rest/v1/frfc_user_profiles?on_conflict=user_id`, {
     method: 'POST',
     headers: {

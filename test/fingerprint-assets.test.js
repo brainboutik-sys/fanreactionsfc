@@ -89,8 +89,39 @@ test('fingerprint of the real index.html rewrites every stylesheet and script', 
   const app = fs.readFileSync(path.join(root, result.urls['/js/app.js'].slice(1)), 'utf8');
   assert.match(app, /script\.src = '\/assets\/js\/admin\.[a-f0-9]{12}\.js'/);
   assert.match(app, /link\.href = '\/assets\/css\/admin\.[a-f0-9]{12}\.css'/);
+  assert.match(app, /script\.src = '\/assets\/js\/lib\/admin-sync-patch\.[a-f0-9]{12}\.js'/);
   assert.doesNotMatch(app, /link\.href = '\/css\/admin\.css'/);
+  assert.doesNotMatch(app, /script\.src = '\/js\/lib\/admin-sync-patch\.js'/);
+  assert.equal(index.includes('admin-sync-patch'), false);
   assert.equal(fs.readFileSync(path.join(repo, 'index.html'), 'utf8').includes('/assets/js/app.'), false);
+});
+
+test('fingerprinted /admin HTML references the sync patch ahead of app.js', () => {
+  const repo = path.join(__dirname, '..');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'frfc-private-'));
+  fs.cpSync(path.join(repo, 'js'), path.join(root, 'js'), { recursive: true });
+  fs.cpSync(path.join(repo, 'css'), path.join(root, 'css'), { recursive: true });
+  fs.copyFileSync(path.join(repo, 'index.html'), path.join(root, 'index.html'));
+  fingerprintRoot(root);
+  const published = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.equal(published.includes('admin-sync-patch'), false);
+
+  const probe = spawnSync(process.execPath, ['-e', `
+    process.chdir(${JSON.stringify(root)});
+    const { handler } = require(${JSON.stringify(path.join(repo, 'netlify/functions/private-pages.js'))});
+    handler({ path: '/admin' }).then((res) => {
+      const patch = res.body.indexOf('/js/lib/admin-sync-patch.js');
+      const app = res.body.indexOf('/assets/js/app.');
+      if (res.statusCode !== 200 || patch < 0 || app < 0 || !(patch < app)) {
+        console.error(JSON.stringify({ status: res.statusCode, patch, app }));
+        process.exit(1);
+      }
+      handler({ path: '/' }).then((pub) => {
+        if (!pub.body || pub.body.includes('admin-sync-patch') || pub.statusCode !== 404) process.exit(2);
+      }).catch((err) => { console.error(err); process.exit(3); });
+    }).catch((err) => { console.error(err); process.exit(1); });
+  `], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stdout + probe.stderr);
 });
 
 test('the CLI does not rewrite the repo unless this is a Netlify publish build', () => {

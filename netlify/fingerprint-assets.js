@@ -24,6 +24,7 @@ const path = require('path');
 
 const ADMIN_LOADER = "script.src = '/js/admin.js';";
 const ADMIN_CSS_LOADER = "link.href = '/css/admin.css';";
+const ADMIN_SYNC_LOADER = "script.src = '/js/lib/admin-sync-patch.js';";
 
 function sha12(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
@@ -67,11 +68,15 @@ function fingerprintRoot(root) {
   if (!appText.includes(ADMIN_LOADER)) {
     throw new Error('app.js admin loader string not found; refusing to fingerprint');
   }
-  // Public HTML does not link admin.css. Hash it when app.js loads it on
-  // /admin and /account, the same way admin.js is hashed.
+  // Public HTML does not link admin.css or the sync patch. Hash them when
+  // app.js loads them on /admin and /account, the same way admin.js is hashed.
   if (appText.includes(ADMIN_CSS_LOADER)) {
     refs.add('/css/admin.css');
     readOne('/css/admin.css');
+  }
+  if (appText.includes(ADMIN_SYNC_LOADER)) {
+    refs.add('/js/lib/admin-sync-patch.js');
+    readOne('/js/lib/admin-sync-patch.js');
   }
 
   const urls = {};
@@ -89,6 +94,10 @@ function fingerprintRoot(root) {
     if (!urls['/css/admin.css']) throw new Error('admin.css was not hashed');
     rewritten = rewritten.replaceAll(ADMIN_CSS_LOADER, `link.href = '${urls['/css/admin.css']}';`);
   }
+  if (appText.includes(ADMIN_SYNC_LOADER)) {
+    if (!urls['/js/lib/admin-sync-patch.js']) throw new Error('admin-sync-patch.js was not hashed');
+    rewritten = rewritten.replaceAll(ADMIN_SYNC_LOADER, `script.src = '${urls['/js/lib/admin-sync-patch.js']}';`);
+  }
   const rewrittenApp = Buffer.from(rewritten);
   const appHash = sha12(rewrittenApp);
   urls['/js/app.js'] = fingerUrl('/js/app.js', appHash);
@@ -103,7 +112,10 @@ function fingerprintRoot(root) {
   let next = indexHtml;
   const ordered = Object.keys(urls).sort((a, b) => b.length - a.length);
   for (const urlPath of ordered) {
-    if (urlPath === '/js/admin.js') continue;
+    // admin.js and the sync patch are not linked from public HTML.
+    // Rewriting a comment that named the patch would put that URL on
+    // every page. admin.css is rewritten only if index.html links it.
+    if (urlPath === '/js/admin.js' || urlPath === '/js/lib/admin-sync-patch.js') continue;
     next = next.split(urlPath).join(urls[urlPath]);
   }
   if (collectRefs(next).size) {

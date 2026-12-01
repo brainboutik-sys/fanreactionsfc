@@ -215,6 +215,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hero > *:not(.hero-video){position:relative;z-index:2}
 .hero .container{position:relative;z-index:2}
 picture:has(> .hero-logo),picture:has(> .footer-logo){display:block}
+picture:has(> .brand-logo-round),picture:has(> .frfc-banner-logo){display:contents}
 .hero-logo{display:block;margin:0 auto 20px;height:110px;width:auto;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.3))}
 @media(max-width:600px){.hero-logo{height:72px;margin-bottom:16px}}
 .hero h1{font-size:var(--fs-3xl);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:10px;color:#fff}

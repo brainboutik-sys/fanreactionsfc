@@ -68,7 +68,9 @@ test('sitemap lists the four previously missing public pages and skips private o
     for (const path of ['/community/features', '/contact', '/privacy', '/cookies']) {
       assert.match(res.body, new RegExp(`<loc>https://fanreactionsfc.com${path}</loc>`));
     }
-    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc\.com\/(?:admin|account|streamwall|terms|newsletter)/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc\.com\/terms<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc\.com\/clubs\/multi-club<\/loc>/);
+    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc\.com\/(?:admin|account|streamwall|newsletter)/);
   } finally {
     if (prev !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prev;
   }
@@ -132,4 +134,38 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   assert.match(toml, /for = "\/admin"\s+\[headers\.values\]\s+Cache-Control = "private, no-store"/);
   assert.match(toml, /for = "\/account"\s+\[headers\.values\]\s+Cache-Control = "private, no-store"/);
   assert.match(toml, /for = "\/assets\/\*"[\s\S]*?Cache-Control = "public, max-age=31536000, immutable"/);
+});
+
+test('logo-round is a hashed webp plus png, and the old path stays a day-cached png', () => {
+  const originalBytes = 42737;
+  const png = 'img/logo-round.e875a128f032.png';
+  const webp = 'img/logo-round.ec47fd2628fd.webp';
+  assert.equal(sha12(path.join(root, png)), 'e875a128f032');
+  assert.equal(sha12(path.join(root, webp)), 'ec47fd2628fd');
+  assert.ok(fs.statSync(path.join(root, png)).size < originalBytes);
+  assert.ok(fs.statSync(path.join(root, webp)).size < originalBytes);
+  assert.ok(fs.statSync(path.join(root, webp)).size < fs.statSync(path.join(root, png)).size);
+  assert.equal(
+    fs.readFileSync(path.join(root, 'img/logo-round.png')).equals(fs.readFileSync(path.join(root, png))),
+    true
+  );
+  assert.match(indexHtml, /rel="icon" type="image\/png" href="\/img\/logo-round\.[a-f0-9]{12}\.png"/);
+  assert.match(indexHtml, /rel="apple-touch-icon" href="\/img\/logo-round\.[a-f0-9]{12}\.png"/);
+  assert.doesNotMatch(indexHtml, /rel="icon"[^>]*logo-round\.[a-f0-9]{12}\.webp/);
+  assert.match(indexHtml, /<source srcset="\/img\/logo-round\.[a-f0-9]{12}\.webp" type="image\/webp"><img src="\/img\/logo-round\.[a-f0-9]{12}\.png" alt="FanReactionsFC" class="brand-logo-round">/);
+  assert.match(appJs, /<source srcset="\/img\/logo-round\.[a-f0-9]{12}\.webp" type="image\/webp">/);
+  assert.match(appJs, /src="\/img\/logo-round\.[a-f0-9]{12}\.png" alt="FanReactionsFC" class="frfc-banner-logo"/);
+  assert.match(css, /picture:has\(> \.brand-logo-round\),picture:has\(> \.frfc-banner-logo\)\{display:contents\}/);
+  for (const exact of ['/img/logo-round.ec47fd2628fd.webp', '/img/logo-round.e875a128f032.png']) {
+    const block = toml.slice(toml.indexOf(`for = "${exact}"`));
+    assert.match(block, /Cache-Control = "public, max-age=31536000, immutable"/);
+  }
+  const legacy = toml.slice(toml.indexOf('for = "/img/logo-round.png"'));
+  assert.match(legacy, /Cache-Control = "public, max-age=86400"/);
+  assert.doesNotMatch(legacy.slice(0, 180), /immutable/);
+  assert.doesNotMatch(toml, /from = "\/img\/logo-round\.png"/);
+  for (const rel of walkSources(root)) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.equal(text.includes('/img/logo-round.png'), false, rel + ' still references /img/logo-round.png');
+  }
 });

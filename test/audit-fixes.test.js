@@ -206,6 +206,21 @@ test('/privacy and /cookies are real documents, not the homepage shell', async (
     assert.match(cook.body, /Supabase/);
     assert.match(cook.body, /Stripe-hosted checkout/);
     assert.notEqual(priv.body, cook.body);
+
+    const termsMod = require('../netlify/functions/terms.js');
+    const termsSlash = await termsMod.handler({ path: '/terms/' });
+    assert.equal(termsSlash.statusCode, 301);
+    assert.equal(termsSlash.headers.Location, 'https://fanreactionsfc.com/terms');
+    const terms = await termsMod.handler({ path: '/terms' });
+    assert.equal(terms.statusCode, 200);
+    assert.equal(terms.headers['Cache-Control'], 'public, max-age=300, s-maxage=300');
+    assert.match(terms.body, /<title>Terms of Service \| FanReactionsFC<\/title>/);
+    assert.match(terms.body, /<h1 class="page-hero-title">Terms of Service<\/h1>/);
+    assert.match(terms.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/terms"/);
+    assert.match(terms.body, /These terms govern your use of fanreactionsfc.com/);
+    assert.doesNotMatch(terms.body, /Discover the best football/);
+    assert.doesNotMatch(terms.body, /<p class="subtitle">Loading/);
+    assert.notEqual(terms.body, priv.body);
   });
 });
 
@@ -217,6 +232,7 @@ test('legal copy discloses Stripe the same way in privacy, cookies and terms', a
   await withCwd(async () => {
     const priv = await require('../netlify/functions/privacy.js').handler({ path: '/privacy' });
     const cook = await require('../netlify/functions/cookies.js').handler({ path: '/cookies' });
+    const terms = await require('../netlify/functions/terms.js').handler({ path: '/terms' });
     assert.ok(priv.body.includes('<td>Stripe</td>'));
     assert.ok(priv.body.includes('Payment records for the Verified tier'));
     assert.ok(priv.body.includes('passes Stripe the email of the account you are signed in with')); assert.ok(priv.body.includes('channel URL you enter at checkout')); assert.ok(appJs.includes('channel URL you enter at checkout'));
@@ -230,10 +246,14 @@ test('legal copy discloses Stripe the same way in privacy, cookies and terms', a
     assert.doesNotMatch(appJs, /switch on Verified status manually/);
     assert.doesNotMatch(priv.body, /switch on Verified status manually/);
     assert.doesNotMatch(cook.body, /switch on Verified status manually/);
+    assert.doesNotMatch(terms.body, /switch on Verified status manually/);
     assert.ok(cook.body.includes('Stripe-hosted checkout'));
-    assert.doesNotMatch(priv.body + cook.body, /do not use Stripe|any other payment processor/);
+    assert.ok(terms.body.includes('we switch on Verified status automatically when Stripe confirms your payment'));
+    assert.ok(terms.body.includes('7. Verified creator tier'));
+    assert.doesNotMatch(priv.body + cook.body + terms.body, /do not use Stripe|any other payment processor/);
     const lastUpdated = /Last updated ([A-Za-z]+ \d+, \d{4})/;
     assert.equal(priv.body.match(lastUpdated)[1], cook.body.match(lastUpdated)[1]);
+    assert.equal(priv.body.match(lastUpdated)[1], terms.body.match(lastUpdated)[1]);
     assert.ok(appJs.includes(`const LEGAL_LAST_UPDATED = '${priv.body.match(lastUpdated)[1]}'`));
   });
 });
@@ -279,10 +299,12 @@ test('netlify.toml prerenders legal pages, noindexes private pages, and caches h
   assert.match(toml, /command = "node netlify\/fingerprint-assets\.js"/);
   assert.match(toml, /from = "\/privacy"\s+to = "\/\.netlify\/functions\/privacy"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/cookies"\s+to = "\/\.netlify\/functions\/cookies"\s+status = 200\s+force = true/);
+  assert.match(toml, /from = "\/terms"\s+to = "\/\.netlify\/functions\/terms"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/account"\s+to = "\/\.netlify\/functions\/private-pages"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/admin"\s+to = "\/\.netlify\/functions\/private-pages"\s+status = 200\s+force = true/);
   assert.doesNotMatch(toml, /from = "\/privacy"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/cookies"\s+to = "\/index\.html"/);
+  assert.doesNotMatch(toml, /from = "\/terms"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/account"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/admin"\s+to = "\/index\.html"/);
   assert.match(toml, /for = "\/assets\/\*"[\s\S]*?Cache-Control = "public, max-age=31536000, immutable"/);

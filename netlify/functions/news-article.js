@@ -1485,7 +1485,7 @@ exports.handler = async (event) => {
   const description = articleSeoMeta(article);
   const firstPartyCover = firstPartyCoverUrl(article.cover_image_url);
   const youtubeCover = firstPartyCover ? '' : youtubeThumbnailUrl(article.cover_image_url);
-  const image = firstPartyCover || youtubeCover || `${SITE_URL}/img/og-social-card.jpg`;
+  const image = firstPartyCover || youtubeCover || `${SITE_URL}/img/og-social-card.2df767b8cd4c.jpg`;
   const imageExt = (image.split('.').pop() || '').toLowerCase();
   const imageType = COVER_CONTENT_TYPES[imageExt] || 'image/png';
   const url = `${SITE_URL}/news/${article.slug}`;
@@ -1511,7 +1511,7 @@ exports.handler = async (event) => {
     publisher: {
       '@type': 'Organization',
       name: 'FanReactionsFC',
-      logo: { '@type': 'ImageObject', url: `${SITE_URL}/img/logo-wide.png` },
+      logo: { '@type': 'ImageObject', url: `${SITE_URL}/img/logo-wide.93482c78bb94.png` },
     },
   };
 
@@ -1566,8 +1566,8 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': 'public, s-maxage=300, must-revalidate',
+      'Cache-Control': 'public, max-age=300, s-maxage=300',
+      'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
     },
     body: out,
   };

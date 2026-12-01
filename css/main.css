@@ -209,11 +209,12 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .cp-claimed-icon{width:22px;height:22px;object-fit:contain;flex-shrink:0}
 
 /* ── Hero ──────────────────────────────────────────────────────────────── */
-.hero{padding:60px 0 44px;text-align:center;background:url('/img/hero-bg.jpg') center/cover no-repeat var(--navy);color:#fff;position:relative;overflow:hidden}
+.hero{padding:60px 0 44px;text-align:center;background:url('/img/hero-bg.591229d52871.jpg') center/cover no-repeat var(--navy);background-image:image-set(url('/img/hero-bg.840e2cc54f14.webp') type('image/webp'), url('/img/hero-bg.591229d52871.jpg') type('image/jpeg'));color:#fff;position:relative;overflow:hidden}
 .hero::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(6,26,93,.75) 0%,rgba(6,26,93,.55) 50%,rgba(6,26,93,.7) 100%);pointer-events:none;z-index:1}
 .hero-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .hero > *:not(.hero-video){position:relative;z-index:2}
 .hero .container{position:relative;z-index:2}
+picture:has(> .hero-logo),picture:has(> .footer-logo){display:block}
 .hero-logo{display:block;margin:0 auto 20px;height:110px;width:auto;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.3))}
 @media(max-width:600px){.hero-logo{height:72px;margin-bottom:16px}}
 .hero h1{font-size:var(--fs-3xl);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:10px;color:#fff}
@@ -221,7 +222,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .hero .subtitle{color:rgba(255,255,255,.65);font-size:var(--fs-md);margin-bottom:28px}
 
 /* ── Shared page hero (inner pages) ────────────────────────────────────── */
-.page-hero{background:url('/img/hero-bg.jpg') center/cover no-repeat var(--navy);color:#fff;padding:36px 0 32px;position:relative;overflow:hidden}
+.page-hero{background:url('/img/hero-bg.591229d52871.jpg') center/cover no-repeat var(--navy);background-image:image-set(url('/img/hero-bg.840e2cc54f14.webp') type('image/webp'), url('/img/hero-bg.591229d52871.jpg') type('image/jpeg'));color:#fff;padding:36px 0 32px;position:relative;overflow:hidden}
 .page-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(6,26,93,.75) 0%,rgba(6,26,93,.55) 50%,rgba(6,26,93,.7) 100%);pointer-events:none}
 .page-hero .container{position:relative;z-index:1}
 .page-hero-back{display:inline-flex;align-items:center;gap:5px;color:rgba(255,255,255,.5);font-size:var(--fs-sm);margin-bottom:14px;transition:color .15s;text-decoration:none}
@@ -1444,6 +1445,13 @@ body.sww-dragging .sww-iframe-overlay{display:block}
   .stats-upload img{width:120px;height:68px}
   .stats-card,.stats-referrals{padding:18px}
 }
+
+/* Shared with the public submit, contact, report, and manage-channel forms.
+   admin.css is only loaded on /admin and /account. */
+.admin-form-input{width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-input);color:var(--text);font-size:var(--fs-base);transition:border-color .2s,box-shadow .2s,background .2s}
+.admin-form-input:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus-ring);background:var(--bg-card)}
+.admin-form-select{width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-input);color:var(--text);font-size:var(--fs-base);cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.admin-form-select:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus-ring)}
 
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:transparent}

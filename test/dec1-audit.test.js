@@ -20,6 +20,17 @@ function sha12(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
 }
 
+function walkSources(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'img') continue;
+    const rel = path.relative(root, path.join(dir, entry.name));
+    if (entry.isDirectory()) out.push(...walkSources(path.join(dir, entry.name)));
+    else if (/\.(js|html|css|md|json)$/.test(entry.name) && rel !== 'test/dec1-audit.test.js') out.push(rel);
+  }
+  return out;
+}
+
 test('public HTML does not reference admin css or js', async () => {
   assert.doesNotMatch(indexHtml, /(?:href|src)="[^"]*admin\.(?:css|js)"/);
   const { handler } = require('../netlify/functions/home.js');
@@ -78,9 +89,10 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   assert.ok(fs.statSync(path.join(root, files.jpgCard)).size < ORIGINAL_BYTES['img/og-social-card.jpg']);
   assert.ok(fs.statSync(path.join(root, files.webpLogo)).size < ORIGINAL_BYTES['img/logo-wide.png']);
   assert.ok(fs.statSync(path.join(root, files.pngLogo)).size < ORIGINAL_BYTES['img/logo-wide.png']);
-  assert.equal(fs.existsSync(path.join(root, 'img/hero-bg.jpg')), false);
-  assert.equal(fs.existsSync(path.join(root, 'img/og-social-card.jpg')), false);
-  assert.equal(fs.existsSync(path.join(root, 'img/logo-wide.png')), false);
+  // Cached social URLs must stay 200. These are the optimized bytes, not redirects.
+  assert.equal(fs.readFileSync(path.join(root, 'img/hero-bg.jpg')).equals(fs.readFileSync(path.join(root, files.jpgHero))), true);
+  assert.equal(fs.readFileSync(path.join(root, 'img/og-social-card.jpg')).equals(fs.readFileSync(path.join(root, files.jpgCard))), true);
+  assert.equal(fs.readFileSync(path.join(root, 'img/logo-wide.png')).equals(fs.readFileSync(path.join(root, files.pngLogo))), true);
 
   assert.match(indexHtml, /property="og:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.[a-f0-9]{12}\.jpg"/);
   assert.match(indexHtml, /name="twitter:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.[a-f0-9]{12}\.jpg"/);
@@ -91,9 +103,28 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   assert.match(css, /image-set\(url\('\/img\/hero-bg\.[a-f0-9]{12}\.webp'\) type\('image\/webp'\)/);
   assert.match(appJs, /poster="\/img\/hero-bg\.[a-f0-9]{12}\.jpg"/);
 
-  for (const glob of ['/img/hero-bg.*', '/img/og-social-card.*', '/img/logo-wide.*']) {
-    const block = toml.slice(toml.indexOf(`for = "${glob}"`));
+  for (const exact of [
+    '/img/hero-bg.840e2cc54f14.webp',
+    '/img/hero-bg.591229d52871.jpg',
+    '/img/og-social-card.2df767b8cd4c.jpg',
+    '/img/logo-wide.6b09d9e11706.webp',
+    '/img/logo-wide.93482c78bb94.png',
+  ]) {
+    const block = toml.slice(toml.indexOf(`for = "${exact}"`));
     assert.match(block, /Cache-Control = "public, max-age=31536000, immutable"/);
+  }
+  for (const legacy of ['/img/hero-bg.jpg', '/img/og-social-card.jpg', '/img/logo-wide.png']) {
+    const block = toml.slice(toml.indexOf(`for = "${legacy}"`));
+    assert.match(block, /Cache-Control = "public, max-age=86400"/);
+    assert.doesNotMatch(block.slice(0, 180), /immutable/);
+    assert.doesNotMatch(toml, new RegExp(`from = "${legacy.replace(/\//g, '\\/')}"`));
+  }
+  const legacyPaths = ['/img/hero-bg.jpg', '/img/og-social-card.jpg', '/img/logo-wide.png'];
+  for (const rel of walkSources(root)) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const legacy of legacyPaths) {
+      assert.equal(text.includes(legacy), false, rel + ' still references ' + legacy);
+    }
   }
   assert.match(toml, /for = "\/"\s+\[headers\.values\]\s+Cache-Control = "public, max-age=300, s-maxage=300"/);
   assert.match(toml, /for = "\/admin"\s+\[headers\.values\]\s+Cache-Control = "private, no-store"/);

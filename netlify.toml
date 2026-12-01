@@ -432,24 +432,6 @@ schedule = "0 8 * * 1"
   to = "/index.html"
   status = 200
 
-# Old unhashed image URLs. Social crawlers and cached pages still request
-# these; the hashed files above are the ones HTML now references.
-[[redirects]]
-  from = "/img/og-social-card.jpg"
-  to = "/img/og-social-card.2df767b8cd4c.jpg"
-  status = 301
-  force = true
-[[redirects]]
-  from = "/img/hero-bg.jpg"
-  to = "/img/hero-bg.591229d52871.jpg"
-  status = 301
-  force = true
-[[redirects]]
-  from = "/img/logo-wide.png"
-  to = "/img/logo-wide.93482c78bb94.png"
-  status = 301
-  force = true
-
 # Unknown routes — HTTP 404, not 200 + homepage canonical.
 [[redirects]]
   from = "/*"
@@ -468,18 +450,41 @@ schedule = "0 8 * * 1"
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# Hashed copies are immutable. The unhashed paths stay in place so cached
+# social cards and external links keep getting a 200. Those URLs can change
+# bytes without a rename, so they are not immutable.
 [[headers]]
-  for = "/img/hero-bg.*"
+  for = "/img/hero-bg.840e2cc54f14.webp"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
-  for = "/img/og-social-card.*"
+  for = "/img/hero-bg.591229d52871.jpg"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
-  for = "/img/logo-wide.*"
+  for = "/img/og-social-card.2df767b8cd4c.jpg"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/img/logo-wide.6b09d9e11706.webp"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/img/logo-wide.93482c78bb94.png"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/img/hero-bg.jpg"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+[[headers]]
+  for = "/img/og-social-card.jpg"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+[[headers]]
+  for = "/img/logo-wide.png"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
 [[headers]]
   for = "/js/*"
   [headers.values]

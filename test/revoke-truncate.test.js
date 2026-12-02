@@ -5,8 +5,8 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const migrationsDir = path.join(root, 'supabase/migrations');
-const forwardName = '20261201120000_revoke_truncate_anon_authenticated.sql';
-const rollbackName = '20261201120000_revoke_truncate_anon_authenticated.rollback.sql';
+const forwardName = '20261201144959_revoke_truncate_anon_authenticated.sql';
+const rollbackName = '20261201144959_revoke_truncate_anon_authenticated.rollback.sql';
 const lockdownName = '20261201101314_lock_down_anon_reads.sql';
 const forward = fs.readFileSync(path.join(migrationsDir, forwardName), 'utf8');
 const rollback = fs.readFileSync(path.join(migrationsDir, rollbackName), 'utf8');
@@ -102,7 +102,10 @@ test('explicit TRUNCATE revokes match the migration sweep and the catalog loop c
   const statements = sqlOnly(forward);
   assert.match(statements, /alter default privileges in schema public\s+revoke truncate on tables from anon, authenticated/i);
   assert.match(statements, /alter default privileges for role postgres in schema public\s+revoke truncate on tables from anon, authenticated/i);
-  assert.match(statements, /alter default privileges for role supabase_admin in schema public revoke truncate on tables from anon, authenticated/i);
+  assert.doesNotMatch(statements, /supabase_admin/);
+  assert.doesNotMatch(forward, /\$defaults\$/);
+  assert.equal(fs.existsSync(path.join(migrationsDir, '20261201120000_revoke_truncate_anon_authenticated.sql')), false);
+  assert.equal(fs.existsSync(path.join(migrationsDir, '20261201120000_revoke_truncate_anon_authenticated.rollback.sql')), false);
   assert.doesNotMatch(statements, /grant\s+truncate/i);
   assert.doesNotMatch(statements, /revoke\s+(?:select|insert|update|delete)\b/i);
   assert.match(forward, /Idempotent/);

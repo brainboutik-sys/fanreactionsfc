@@ -36,7 +36,7 @@
 -- a missing explicit table is skipped. SELECT, INSERT, UPDATE, and DELETE
 -- are left as they are. service_role is left as it is.
 --
--- Rollback (20261201120000_revoke_truncate_anon_authenticated.rollback.sql)
+-- Rollback (20261201144959_revoke_truncate_anon_authenticated.rollback.sql)
 -- restores TRUNCATE only on public.frfc_club_sponsorships. It does not
 -- grant TRUNCATE back on any other table, and it does not restore the
 -- default privileges revoked below.
@@ -115,13 +115,5 @@ alter default privileges in schema public
 
 alter default privileges for role postgres in schema public
   revoke truncate on tables from anon, authenticated;
-
-do $defaults$
-begin
-  if exists (select 1 from pg_roles where rolname = 'supabase_admin') then
-    execute 'alter default privileges for role supabase_admin in schema public revoke truncate on tables from anon, authenticated';
-  end if;
-end
-$defaults$;
 
 notify pgrst, 'reload schema';

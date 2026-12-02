@@ -1,4 +1,4 @@
--- Undo supabase/migrations/20261201120000_revoke_truncate_anon_authenticated.sql.
+-- Undo supabase/migrations/20261201144959_revoke_truncate_anon_authenticated.sql.
 -- Not applied by the app or by CI. Run this only to put back the one
 -- grant named below.
 --
@@ -7,9 +7,9 @@
 -- by name (workspaces, workspace_members, managed_accounts, pillars,
 -- tracked_accounts, managed_account_tracked_accounts, curated_tweets)
 -- stay without TRUNCATE. Tables found only by the catalog sweep stay
--- without TRUNCATE. ALTER DEFAULT PRIVILEGES stays revoked, so a new
--- public table still does not receive TRUNCATE for anon or authenticated.
--- Re-run the forward file to remove this grant again.
+-- without TRUNCATE. ALTER DEFAULT PRIVILEGES stays revoked for the
+-- current role and for postgres. supabase_admin default privileges were
+-- not changed. Re-run the forward file to remove this grant again.
 
 do $rollback$
 begin

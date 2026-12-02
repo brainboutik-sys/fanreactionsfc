@@ -151,6 +151,8 @@ design — it is safe to expose and is governed by Row Level Security).
 
 ## Database notes
 
+New tables: `supabase/migrations/README.md`. Every migration that creates a table must `REVOKE TRUNCATE ON <table> FROM anon, authenticated`. `supabase_admin` default privileges still grant `TRUNCATE` to those roles, and a migration cannot change that role's defaults (`42501`).
+
 18 `frfc_*` tables (public schema). Core: `frfc_streamers` (creators),
 `frfc_streamer_favorites`, `frfc_subscriber_history`, `frfc_reviews`,
 `frfc_submissions`, `frfc_creator_reports`, `frfc_contact_messages`, `frfc_battles`,

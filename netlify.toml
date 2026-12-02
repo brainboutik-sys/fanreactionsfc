@@ -39,6 +39,8 @@
   included_files = ["index.html"]
 [functions."cookies"]
   included_files = ["index.html"]
+[functions."terms"]
+  included_files = ["index.html"]
 [functions."private-pages"]
   included_files = ["index.html"]
 
@@ -118,7 +120,7 @@ schedule = "0 8 * * 1"
   force = true
 [[redirects]]
   from = "/terms/"
-  to = "/index.html"
+  to = "/.netlify/functions/terms"
   status = 200
   force = true
 [[redirects]]
@@ -305,7 +307,7 @@ schedule = "0 8 * * 1"
 #
 # force = true on contact/terms: confirmed live these routes 301'd to
 # themselves without it — the same Asset pretty-URL trap /rankings had.
-# /privacy and /cookies are prerendered. /account and /admin are a
+# /privacy, /cookies, and /terms are prerendered. /account and /admin are a
 # noindex shell (private-pages.js) so the SPA can still boot for a
 # signed-in visitor. force = true so that shell wins over index.html.
 [[redirects]]
@@ -325,7 +327,7 @@ schedule = "0 8 * * 1"
   force = true
 [[redirects]]
   from = "/terms"
-  to = "/index.html"
+  to = "/.netlify/functions/terms"
   status = 200
   force = true
 [[redirects]]
@@ -474,6 +476,14 @@ schedule = "0 8 * * 1"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
+  for = "/img/logo-round.ec47fd2628fd.webp"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/img/logo-round.e875a128f032.png"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
   for = "/img/hero-bg.jpg"
   [headers.values]
     Cache-Control = "public, max-age=86400"
@@ -483,6 +493,10 @@ schedule = "0 8 * * 1"
     Cache-Control = "public, max-age=86400"
 [[headers]]
   for = "/img/logo-wide.png"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+[[headers]]
+  for = "/img/logo-round.png"
   [headers.values]
     Cache-Control = "public, max-age=86400"
 [[headers]]

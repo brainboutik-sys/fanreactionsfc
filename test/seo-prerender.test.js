@@ -409,7 +409,14 @@ test('sitemap omits lastmod on static URLs and stays 200 without a service key',
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/admin/);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/account/);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/streamwall/);
-    assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/terms/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/terms<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/clubs\/multi-club<\/loc>/);
+    const termsBlock = res.body.match(/<url>\s*<loc>https:\/\/fanreactionsfc.com\/terms<\/loc>[\s\S]*?<\/url>/);
+    const multiBlock = res.body.match(/<url>\s*<loc>https:\/\/fanreactionsfc.com\/clubs\/multi-club<\/loc>[\s\S]*?<\/url>/);
+    assert.doesNotMatch(termsBlock[0], /<lastmod>/);
+    assert.doesNotMatch(multiBlock[0], /<lastmod>/);
+    assert.equal((res.body.match(/<loc>https:\/\/fanreactionsfc.com\/terms<\/loc>/g) || []).length, 1);
+    assert.equal((res.body.match(/<loc>https:\/\/fanreactionsfc.com\/clubs\/multi-club<\/loc>/g) || []).length, 1);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/newsletter\//);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/directory<\/loc>/);
     assert.doesNotMatch(res.body, /<loc>https:\/\/fanreactionsfc.com\/tools\/<\/loc>/);
@@ -461,10 +468,50 @@ test('sitemap lastmod uses creator sync, club max(sync, article), and omits date
     assert.match(block('/clubs/arsenal'), /<lastmod>2026-10-03<\/lastmod>/);
     assert.match(block('/clubs/liverpool'), /<lastmod>2026-07-04<\/lastmod>/);
     assert.doesNotMatch(block('/clubs/chelsea'), /<lastmod>/);
-    assert.doesNotMatch(res.body, /\/clubs\/multi-club</);
+    assert.match(block('/clubs/multi-club'), /<lastmod>2026-06-01<\/lastmod>/);
+    assert.equal((res.body.match(/\/clubs\/multi-club</g) || []).length, 1);
     assert.match(block('/news/some-article'), /<lastmod>2026-08-21<\/lastmod>/);
     assert.doesNotMatch(block('/news/undated'), /<lastmod>/);
     assert.doesNotMatch(block('/rankings'), /<lastmod>/);
+  } finally {
+    global.fetch = origFetch;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+test('sitemap collapses duplicate creator locs and keeps the later lastmod', async () => {
+  const { handler } = require('../netlify/functions/sitemap.js');
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const origFetch = global.fetch;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+  global.fetch = async (url) => {
+    if (String(url).includes('frfc_streamers')) {
+      return { ok: true, json: async () => [
+        { slug: 'total-saints-podcast', name: 'Total Saints Podcast', team: 'Southampton', last_youtube_sync: '2026-11-02T00:00:00Z', is_verified: true, verified_until: null },
+        { slug: 'total-saints-podcast', name: 'Total Saints Podcast', team: 'Southampton', last_youtube_sync: '2026-12-01T07:04:12Z', is_verified: true, verified_until: null },
+        { slug: 'aftvmedia', name: 'AFTVmedia', team: 'Arsenal', last_youtube_sync: '2026-09-01T00:00:00Z' },
+      ] };
+    }
+    if (String(url).includes('frfc_articles')) {
+      return { ok: true, json: async () => [] };
+    }
+    return { ok: true, json: async () => [] };
+  };
+  try {
+    const res = await handler();
+    assert.equal(res.statusCode, 200);
+    const locs = [...res.body.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]);
+    assert.equal(locs.length, new Set(locs).size);
+    assert.equal(locs.filter(l => l.endsWith('/creators/total-saints-podcast')).length, 1);
+    assert.equal(locs.filter(l => l.endsWith('/creators/total-saints-podcast/stats')).length, 1);
+    const creator = res.body.match(/<url>\s*<loc>https:\/\/fanreactionsfc.com\/creators\/total-saints-podcast<\/loc>[\s\S]*?<\/url>/);
+    const stats = res.body.match(/<url>\s*<loc>https:\/\/fanreactionsfc.com\/creators\/total-saints-podcast\/stats<\/loc>[\s\S]*?<\/url>/);
+    assert.match(creator[0], /<lastmod>2026-12-01<\/lastmod>/);
+    assert.match(stats[0], /<lastmod>2026-12-01<\/lastmod>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/terms<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/clubs\/multi-club<\/loc>/);
+    assert.match(res.body, /<loc>https:\/\/fanreactionsfc.com\/clubs\/southampton<\/loc>/);
   } finally {
     global.fetch = origFetch;
     if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -67,7 +67,7 @@ function later(a, b) {
 function clubLastmods(creators, articles) {
   const stamps = {};
   function bump(team, stamp) {
-    if (!team || team === 'Multi-Club / Other' || !stamp) return;
+    if (!team || !stamp) return;
     const slug = clubSlug(team);
     if (!slug) return;
     stamps[slug] = later(stamps[slug], stamp);
@@ -93,6 +93,26 @@ ${entries.map(urlXml).join('\n')}
 </urlset>`;
 }
 
+// One <loc> per URL. frfc_streamers has two rows for Total Saints Podcast
+// (same slug, name, and channel URL, created two seconds apart). The
+// generator used to emit one <url> per row, so that creator loc was listed
+// twice. Keep the first entry and, when a duplicate has a date, the later
+// lastmod. A repeated slug cannot show up twice again.
+function dedupeByLoc(entries) {
+  const byLoc = new Map();
+  for (const entry of entries) {
+    if (!entry || !entry.loc) continue;
+    const prev = byLoc.get(entry.loc);
+    if (!prev) {
+      byLoc.set(entry.loc, entry);
+      continue;
+    }
+    const lastmod = later(prev.lastmod, entry.lastmod);
+    byLoc.set(entry.loc, lastmod ? { ...prev, lastmod } : prev);
+  }
+  return [...byLoc.values()];
+}
+
 const STATIC_URLS = [
   { loc: SITE_URL + '/', priority: '1.0', changefreq: 'daily' },
   { loc: SITE_URL + '/discover', priority: '0.9', changefreq: 'daily' },
@@ -106,6 +126,11 @@ const STATIC_URLS = [
   { loc: SITE_URL + '/contact', priority: '0.3', changefreq: 'monthly' },
   { loc: SITE_URL + '/privacy', priority: '0.3', changefreq: 'monthly' },
   { loc: SITE_URL + '/cookies', priority: '0.3', changefreq: 'monthly' },
+  { loc: SITE_URL + '/terms', priority: '0.3', changefreq: 'monthly' },
+  // Directory page, not a club hub. Listed here so the no-database fallback
+  // still includes it. When creator rows exist it is also emitted below,
+  // with a real lastmod, and dedupeByLoc keeps one entry.
+  { loc: SITE_URL + '/clubs/multi-club', priority: '0.6', changefreq: 'weekly' },
 ];
 
 exports.handler = async () => {
@@ -114,7 +139,7 @@ exports.handler = async () => {
     'Cache-Control': 'public, max-age=3600, s-maxage=3600',
   };
 
-  const fallback = () => ({ statusCode: 200, headers, body: wrap(STATIC_URLS) });
+  const fallback = () => ({ statusCode: 200, headers, body: wrap(dedupeByLoc(STATIC_URLS)) });
 
   const supabaseUrl = process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -158,7 +183,7 @@ exports.handler = async () => {
     return fallback();
   }
 
-  const clubs = [...new Set(creators.map(c => c.team).filter(t => t && t !== 'Multi-Club / Other'))];
+  const clubs = [...new Set(creators.map(c => c.team).filter(Boolean))];
   const clubStamps = clubLastmods(creators, articles);
 
   const urlEntries = [
@@ -189,5 +214,5 @@ exports.handler = async () => {
     })),
   ];
 
-  return { statusCode: 200, headers, body: wrap(urlEntries) };
+  return { statusCode: 200, headers, body: wrap(dedupeByLoc(urlEntries)) };
 };

@@ -1405,7 +1405,7 @@ function renderHome() {
     <div class="container section-stack">
       <div class="frfc-banner">
         <div class="frfc-banner-logo-wrap">
-          <img src="/img/logo-round.png" alt="FanReactionsFC" class="frfc-banner-logo" onerror="this.parentNode.style.display='none'">
+          <picture><source srcset="/img/logo-round.ec47fd2628fd.webp" type="image/webp"><img src="/img/logo-round.e875a128f032.png" alt="FanReactionsFC" class="frfc-banner-logo" onerror="var w=this.closest('.frfc-banner-logo-wrap'); if(w) w.style.display='none'"></picture>
         </div>
         <div class="frfc-banner-main">
           <div class="frfc-banner-eyebrow">Curated by</div>

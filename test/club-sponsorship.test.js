@@ -64,6 +64,10 @@ function assertSlot(mod) {
   assert.doesNotMatch(html, /Second sentence/);
   assert.doesNotMatch(html, /<h[1-6]/i);
   assert.doesNotMatch(html, /#\d|Rank/);
+  assert.equal((html.match(/data-frfc-link="featured"/g) || []).length, 2);
+  assert.match(html, /data-frfc-link="featured" data-frfc-creator="theredmentv" data-frfc-club="Liverpool"/);
+  assert.doesNotMatch(html, /data-frfc-link="(?:channel|live_hub|live|featured_buy)"/);
+  assert.doesNotMatch(html, /<button|type="radio"|vote|rating|★|☆|star-rating|aria-label="Vote|aria-label="Rate/i);
 
   const camel = mod.sponsoredSlotHtml('Arsenal', {
     name: 'AFTV',
@@ -92,10 +96,68 @@ function assertSlot(mod) {
 test('browser helper and club prerender share the sponsorship rules', () => {
   assert.equal(lib.isSponsorshipActive.toString(), og.isSponsorshipActive.toString());
   assert.equal(lib.sponsoredSlotHtml.toString(), og.sponsoredSlotHtml.toString());
+  assert.equal(lib.featuredSlotEnabled.toString(), og.featuredSlotEnabled.toString());
+  assert.equal(lib.featuredPaymentHref.toString(), og.featuredPaymentHref.toString());
+  assert.equal(lib.featuredBuyCtaHtml.toString(), og.featuredBuyCtaHtml.toString());
+  assert.equal(lib.organicCreators.toString(), og.organicCreators.toString());
+  assert.equal(lib.FEATURED_SLOT_ENABLED, false);
+  assert.equal(og.FEATURED_SLOT_ENABLED, false);
+  assert.equal(lib.FEATURED_SLOT_PRICE, 'CHF 5 / week');
+  assert.equal(og.FEATURED_SLOT_PRICE, lib.FEATURED_SLOT_PRICE);
+  assert.equal(lib.FEATURED_SLOT_PAYMENT_LINK, lib.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER);
+  assert.equal(og.FEATURED_SLOT_PAYMENT_LINK, og.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER);
   for (const mod of [lib, og]) {
     assertActiveMatrix(mod);
     assertSlot(mod);
   }
+});
+
+test('the featured flag defaults off and the price is one constant', () => {
+  assert.equal(lib.featuredSlotEnabled({}), false);
+  assert.equal(lib.featuredSlotEnabled({ FEATURED_SLOT_ENABLED: '1' }), true);
+  assert.equal(lib.featuredSlotEnabled({ FEATURED_SLOT_ENABLED: 'true' }), true);
+  assert.equal(lib.featuredSlotEnabled({ FEATURED_SLOT_ENABLED: '0' }), false);
+  assert.equal(lib.featuredSlotEnabled({ FEATURED_SLOT_ENABLED: 'off' }), false);
+  assert.equal(lib.featuredPaymentHref({}), '');
+  assert.equal(lib.featuredPaymentHref({ FEATURED_SLOT_PAYMENT_LINK: '' }), '');
+  assert.equal(lib.featuredPaymentHref({ FEATURED_SLOT_PAYMENT_LINK: lib.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER }), '');
+  assert.equal(lib.featuredPaymentHref({ FEATURED_SLOT_PAYMENT_LINK: 'javascript:alert(1)' }), '');
+  assert.equal(lib.featuredBuyCtaHtml('Liverpool', {}), '');
+  const href = 'https://buy.stripe.com/test_featured_slot';
+  const cta = lib.featuredBuyCtaHtml('Liverpool', { FEATURED_SLOT_PAYMENT_LINK: href });
+  assert.match(cta, /Feature your channel here/);
+  assert.match(cta, /CHF 5 \/ week/);
+  assert.match(cta, new RegExp('href="' + href.replace(/[/.]/g, '\\$&') + '"'));
+  assert.match(cta, /data-frfc-link="featured_buy"/);
+  assert.match(cta, /data-frfc-club="Liverpool"/);
+  assert.doesNotMatch(cta, /data-frfc-link="featured"/);
+  assert.doesNotMatch(cta, /rel="sponsored"|sponsored-slot|Sponsored|Featured</);
+  assert.doesNotMatch(cta, /<button|vote|rating/i);
+  for (const file of ['js/lib/club-sponsorship.js', 'netlify/functions/club-og.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.equal(src.split('CHF 5 / week').length - 1, 1, file);
+  }
+});
+
+test('organic order and indices ignore a sponsorship row', () => {
+  const sorted = [
+    { id: 'big', name: 'NathanConnorTV' },
+    { id: 'paid', name: 'TheRedmenTV' },
+    { id: 'small', name: 'Kop Cast' },
+  ];
+  const without = lib.organicCreators(sorted, null);
+  const withRow = lib.organicCreators(sorted, { id: 'paid', creator_id: 'paid' });
+  assert.deepEqual(withRow.map(c => c.id), without.map(c => c.id));
+  assert.deepEqual(withRow.map((c, i) => i + 1), without.map((c, i) => i + 1));
+  assert.deepEqual(withRow.map(c => c.id), ['big', 'paid', 'small']);
+  assert.deepEqual(withRow.map((c, i) => i + 1), [1, 2, 3]);
+  assert.notEqual(withRow, sorted);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'js/app.js'), 'utf8');
+  assert.doesNotMatch(app, /c\.id !== sponsored\.id/);
+  assert.match(app, /organicCreators\(bySubs, sponsored\)/);
+  assert.match(app, /featuredSlotEnabled\(\)/);
+  const ogSrc = fs.readFileSync(path.join(__dirname, '..', 'netlify/functions/club-og.js'), 'utf8');
+  assert.doesNotMatch(ogSrc, /c\.id === sid/);
 });
 
 const STREAMERS = [
@@ -146,18 +208,36 @@ function organicTable(body) {
   return body.slice(start, end);
 }
 
+function organicRanks(body) {
+  const table = organicTable(body);
+  return [...table.matchAll(/<td>(\d+)<\/td>[\s\S]*?href="\/creators\/([^"]+)"/g)]
+    .map(m => ({ index: Number(m[1]), slug: m[2] }));
+}
+
+function itemPositions(body) {
+  const page = jsonLdOf(body)['@graph'].find(n => n['@type'] === 'CollectionPage');
+  return page.mainEntity.itemListElement.map(i => ({ position: i.position, name: i.name }));
+}
+
 describe('club hub sponsored slot prerender', { concurrency: false }, () => {
   const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevFeatured = process.env.FEATURED_SLOT_ENABLED;
+  const prevPay = process.env.FEATURED_SLOT_PAYMENT_LINK;
   const origFetch = global.fetch;
 
   test.afterEach(() => {
     global.fetch = origFetch;
     if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+    if (prevFeatured === undefined) delete process.env.FEATURED_SLOT_ENABLED;
+    else process.env.FEATURED_SLOT_ENABLED = prevFeatured;
+    if (prevPay === undefined) delete process.env.FEATURED_SLOT_PAYMENT_LINK;
+    else process.env.FEATURED_SLOT_PAYMENT_LINK = prevPay;
   });
 
-  test('active sponsorship renders above the organic ranking and stays out of ItemList', async () => {
+  test('active sponsorship renders above the organic ranking and stays in it', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     installFetch([{
       creator_id: 'paid',
       starts_at: '2026-10-01T00:00:00Z',
@@ -176,22 +256,26 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 
       const table = organicTable(res.body);
       assert.doesNotMatch(table, /sponsored/i);
-      assert.doesNotMatch(table, /theredmentv/);
       const order = [...table.matchAll(/href="\/creators\/([^"]+)"/g)].map(m => m[1]);
-      assert.deepEqual(order, ['nathanconnortv']);
+      assert.deepEqual(order, ['nathanconnortv', 'theredmentv']);
       assert.match(table, /<td>1<\/td>[\s\S]*nathanconnortv/);
-      assert.doesNotMatch(table, /<td>2<\/td>/);
-      assert.match(res.body, /Top 1 Liverpool Fan YouTubers Ranked/);
+      assert.match(table, /<td>2<\/td>[\s\S]*theredmentv/);
+      assert.match(res.body, /Top 2 Liverpool Fan YouTubers Ranked/);
+      const slot = res.body.slice(slotAt, tableAt);
+      assert.match(slot, /data-frfc-link="featured" data-frfc-creator="theredmentv" data-frfc-club="Liverpool"/);
+      assert.doesNotMatch(slot, /<button|vote|rating|★|☆/i);
+      assert.doesNotMatch(res.body, /featured-buy|featured_buy|Feature your channel/);
 
       const jsonLd = jsonLdOf(res.body);
       assert.doesNotMatch(JSON.stringify(jsonLd), /Sponsored/);
       const page = jsonLd['@graph'].find(n => n['@type'] === 'CollectionPage');
       assert.equal(page.mainEntity['@type'], 'ItemList');
-      assert.equal(page.mainEntity.numberOfItems, 1);
-      assert.equal(page.mainEntity.itemListElement.length, 1);
+      assert.equal(page.mainEntity.numberOfItems, 2);
+      assert.equal(page.mainEntity.itemListElement.length, 2);
       assert.equal(page.mainEntity.itemListElement[0].position, 1);
       assert.equal(page.mainEntity.itemListElement[0].name, 'NathanConnorTV');
-      assert.equal(page.mainEntity.itemListElement.filter(i => i.name === 'TheRedmenTV').length, 0);
+      assert.equal(page.mainEntity.itemListElement[1].position, 2);
+      assert.equal(page.mainEntity.itemListElement[1].name, 'TheRedmenTV');
       assert.equal((jsonLd['@graph'] || []).filter(n => n['@type'] === 'ItemList').length, 0);
 
       const meta = res.body.match(/<meta name="description" content="([^"]*)"/);
@@ -204,6 +288,7 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 
   test('hides the card when the window has not started, has ended, or the table is missing', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     const cases = [
       [{ creator_id: 'paid', starts_at: '2027-11-01T00:00:00Z' }],
       [{ creator_id: 'paid', ends_at: '2026-10-01T00:00:00Z' }],
@@ -231,6 +316,7 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 
   test('a sponsor from another club is not inserted into the ranking or ItemList', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     installFetch([{ creator_id: 'other', starts_at: null, ends_at: null }]);
     await withCwd(async () => {
       const res = await og.handler({ path: '/clubs/liverpool' });
@@ -246,6 +332,7 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 
   test('sponsored and verified boxes are siblings above the organic ranking', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     installFetch([{ creator_id: 'paid', starts_at: null, ends_at: null }], {
       streamers: [
         { id: 'big', name: 'NathanConnorTV', slug: 'nathanconnortv', team: 'Liverpool', subscriber_count: 797000, channel_url: 'https://www.youtube.com/@NathanConnorTV', description: 'Top of the organic list.', is_verified: true, verified_until: '2020-01-01T00:00:00Z' },
@@ -269,17 +356,19 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
       assert.doesNotMatch(sponsored, /club-verified-slot/);
       const table = organicTable(res.body);
       const order = [...table.matchAll(/href="\/creators\/([^"]+)"/g)].map(m => m[1]);
-      assert.deepEqual(order, ['nathanconnortv']);
-      assert.doesNotMatch(table, /theredmentv/);
+      assert.deepEqual(order, ['nathanconnortv', 'theredmentv']);
+      assert.match(table, /<td>1<\/td>[\s\S]*nathanconnortv/);
+      assert.match(table, /<td>2<\/td>[\s\S]*theredmentv/);
       const page = jsonLdOf(res.body)['@graph'].find(n => n['@type'] === 'CollectionPage');
-      assert.deepEqual(page.mainEntity.itemListElement.map(i => i.name), ['NathanConnorTV']);
-      assert.equal(page.mainEntity.numberOfItems, 1);
+      assert.deepEqual(page.mainEntity.itemListElement.map(i => i.name), ['NathanConnorTV', 'TheRedmenTV']);
+      assert.equal(page.mainEntity.numberOfItems, 2);
       assert.doesNotMatch(JSON.stringify(page.mainEntity), /Sponsored/);
     });
   });
 
   test('videos hub and inactive lookup do not advertise a sponsorship', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     const calls = installFetch([{ creator_id: 'paid' }]);
     await withCwd(async () => {
       const res = await og.handler({ path: '/clubs/liverpool/videos' });
@@ -291,6 +380,7 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 
   test('looks up the canonical club slug', async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
     const calls = installFetch([{ creator_id: 'united' }]);
     await withCwd(async () => {
       const res = await og.handler({ path: '/clubs/manchester-united' });
@@ -298,10 +388,107 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
       assert.ok(calls.some(u => u.includes('frfc_club_sponsorships?club_slug=eq.manchester-united')));
       assert.match(res.body, /Sponsored: Featured Man United creator/);
       assert.match(res.body, /stretford-paddock/);
-      assert.doesNotMatch(res.body, /<table class="seo-table">/);
-      assert.doesNotMatch(res.body, /<td>1<\/td>/);
+      const table = organicTable(res.body);
+      assert.match(table, /<td>1<\/td>[\s\S]*stretford-paddock/);
       const page = jsonLdOf(res.body)['@graph'].find(n => n['@type'] === 'CollectionPage');
-      assert.equal(page.mainEntity.numberOfItems, 0);
+      assert.equal(page.mainEntity.numberOfItems, 1);
+      assert.equal(page.mainEntity.itemListElement[0].name, 'Stretford Paddock');
+      assert.equal(page.mainEntity.itemListElement[0].position, 1);
+    });
+  });
+
+  test('flag off skips the sponsorship fetch and matches the page with no row', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    delete process.env.FEATURED_SLOT_ENABLED;
+    process.env.FEATURED_SLOT_PAYMENT_LINK = 'https://buy.stripe.com/test_featured_slot';
+    const calls = installFetch([{
+      creator_id: 'paid',
+      starts_at: '2026-10-01T00:00:00Z',
+      ends_at: '2027-06-01T00:00:00Z',
+    }]);
+    await withCwd(async () => {
+      const hidden = await og.handler({ path: '/clubs/liverpool' });
+      assert.equal(hidden.statusCode, 200);
+      assert.equal(calls.some(u => u.includes('frfc_club_sponsorships')), false);
+      assert.doesNotMatch(hidden.body, /sponsored-slot|featured-buy|featured_buy|Feature your channel|rel="sponsored"/);
+      installFetch([]);
+      const plain = await og.handler({ path: '/clubs/liverpool' });
+      assert.equal(hidden.body, plain.body);
+      assert.deepEqual(organicRanks(hidden.body), [
+        { index: 1, slug: 'nathanconnortv' },
+        { index: 2, slug: 'theredmentv' },
+      ]);
+    });
+  });
+
+  test('organic order and indices are identical with and without a sponsorship row', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
+    delete process.env.FEATURED_SLOT_PAYMENT_LINK;
+    installFetch([]);
+    await withCwd(async () => {
+      const plain = await og.handler({ path: '/clubs/liverpool' });
+      installFetch([{ creator_id: 'paid', starts_at: null, ends_at: null }]);
+      const paid = await og.handler({ path: '/clubs/liverpool' });
+      assert.match(paid.body, /class="sponsored-slot"/);
+      assert.doesNotMatch(plain.body, /sponsored-slot|featured-buy/);
+      assert.deepEqual(organicRanks(paid.body), organicRanks(plain.body));
+      assert.deepEqual(itemPositions(paid.body), itemPositions(plain.body));
+      assert.deepEqual(organicRanks(paid.body), [
+        { index: 1, slug: 'nathanconnortv' },
+        { index: 2, slug: 'theredmentv' },
+      ]);
+
+      const leader = STREAMERS.map(s => s.id === 'paid' ? Object.assign({}, s, { subscriber_count: 900000 }) : s);
+      installFetch([], { streamers: leader });
+      const plainLeader = await og.handler({ path: '/clubs/liverpool' });
+      installFetch([{ creator_id: 'paid', starts_at: null, ends_at: null }], { streamers: leader });
+      const paidLeader = await og.handler({ path: '/clubs/liverpool' });
+      assert.deepEqual(organicRanks(paidLeader.body), organicRanks(plainLeader.body));
+      assert.deepEqual(itemPositions(paidLeader.body), itemPositions(plainLeader.body));
+      assert.deepEqual(organicRanks(paidLeader.body), [
+        { index: 1, slug: 'theredmentv' },
+        { index: 2, slug: 'nathanconnortv' },
+      ]);
+    });
+  });
+
+  test('buy CTA shows the price only when the flag is on and the Payment Link is real', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    process.env.FEATURED_SLOT_ENABLED = '1';
+    const href = 'https://buy.stripe.com/test_featured_slot';
+    process.env.FEATURED_SLOT_PAYMENT_LINK = href;
+    installFetch([]);
+    await withCwd(async () => {
+      const open = await og.handler({ path: '/clubs/liverpool' });
+      assert.doesNotMatch(open.body, /sponsored-slot|rel="sponsored"/);
+      assert.match(open.body, /Feature your channel here/);
+      assert.match(open.body, /CHF 5 \/ week/);
+      assert.match(open.body, /data-frfc-link="featured_buy" data-frfc-club="Liverpool"/);
+      assert.match(open.body, new RegExp('href="' + href.replace(/[/.]/g, '\\$&') + '"'));
+      const cta = open.body.match(/<p class="featured-buy">[\s\S]*?<\/p>/)[0];
+      assert.doesNotMatch(cta, /<button|vote|rating|rel="sponsored"/i);
+
+      process.env.FEATURED_SLOT_PAYMENT_LINK = og.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;
+      installFetch([]);
+      const placeholder = await og.handler({ path: '/clubs/liverpool' });
+      assert.doesNotMatch(placeholder.body, /featured-buy|Feature your channel|sponsored-slot/);
+
+      delete process.env.FEATURED_SLOT_PAYMENT_LINK;
+      installFetch([]);
+      const unset = await og.handler({ path: '/clubs/liverpool' });
+      assert.doesNotMatch(unset.body, /featured-buy|Feature your channel/);
+
+      process.env.FEATURED_SLOT_PAYMENT_LINK = 'javascript:alert(1)';
+      installFetch([]);
+      const bad = await og.handler({ path: '/clubs/liverpool' });
+      assert.doesNotMatch(bad.body, /javascript:|featured-buy|Feature your channel/);
+
+      process.env.FEATURED_SLOT_PAYMENT_LINK = href;
+      installFetch([{ creator_id: 'paid', starts_at: null, ends_at: null }]);
+      const taken = await og.handler({ path: '/clubs/liverpool' });
+      assert.match(taken.body, /sponsored-slot/);
+      assert.doesNotMatch(taken.body, /featured-buy|Feature your channel/);
     });
   });
 
@@ -338,6 +525,20 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
       assert.equal(page.mainEntity.numberOfItems, 1);
     });
   });
+});
+
+test('featured link types are an additive check with a rollback and no sponsorship inserts', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207160000_frfc_link_clicks_featured.sql'), 'utf8');
+  const rollback = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207160000_frfc_link_clicks_featured.rollback.sql'), 'utf8');
+  assert.match(sql, /link_type in \('live', 'channel', 'poll', 'live_hub', 'streamwall_play', 'featured', 'featured_buy'\)/);
+  assert.match(sql, /Not applied by the app or by CI/);
+  assert.doesNotMatch(sql, /frfc_club_sponsorships/i);
+  assert.doesNotMatch(sql, /\binsert\b/i);
+  assert.match(rollback, /delete from public\.frfc_link_clicks/);
+  assert.match(rollback, /where link_type in \('featured', 'featured_buy'\)/);
+  assert.match(rollback, /link_type in \('live', 'channel', 'poll', 'live_hub', 'streamwall_play'\)/);
+  assert.doesNotMatch(rollback, /frfc_club_sponsorships/i);
+  assert.doesNotMatch(rollback, /\binsert\b/i);
 });
 
 test('migration defines one sponsorship row per club and does not grant client writes', () => {

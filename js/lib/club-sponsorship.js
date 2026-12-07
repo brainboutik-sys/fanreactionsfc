@@ -1,11 +1,27 @@
 /* FanReactionsFC — sponsored featured creator on a club hub.
    Loaded before app.js. Netlify prerenders cannot require this file;
-   the same two functions are duplicated in netlify/functions/club-og.js.
+   the same functions are duplicated in netlify/functions/club-og.js.
    Keep the copies in sync.
 
+   FEATURED_SLOT_ENABLED defaults off. app.js and club-og.js both check
+   featuredSlotEnabled() before any sponsorship fetch or slot/CTA markup.
    A club has zero or one row. The card is shown only while the window
    is active: starts_at is null or <= now, and ends_at is null or > now.
-   The slot never carries a rank and never edits the organic list. */
+   The slot never carries a rank and never removes or reorders anyone.
+   The paid creator stays in the organic list at the same index.
+   Fulfilment is manual. There is no Stripe webhook. */
+
+// Off until this constant is set true in this file and in club-og.js.
+const FEATURED_SLOT_ENABLED = false;
+
+// The only price string. The buy CTA interpolates this constant.
+const FEATURED_SLOT_PRICE = 'CHF 5 / week';
+
+// Not a Payment Link. Replace both copies with the https URL Vincent
+// creates, or set env FEATURED_SLOT_PAYMENT_LINK to that URL. The CTA
+// stays hidden while the value is empty or still this placeholder.
+const FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER = 'TODO_REPLACE_WITH_FEATURED_SLOT_PAYMENT_LINK';
+const FEATURED_SLOT_PAYMENT_LINK = FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;
 
 function isSponsorshipActive(row, now) {
   if (!row || !row.creator_id) return false;
@@ -65,8 +81,44 @@ function sponsorshipInitials(name) {
   return (String(name || '?').trim().split(/\s+/).map(w => w[0]).join('').substring(0, 2) || '?').toUpperCase();
 }
 
-// Visible "Sponsored" and "Featured" labels. No rank. Every anchor uses
-// rel="sponsored noopener". Not an h2 — the organic list owns the ranking.
+// Unset env follows the constant (off). 1/true/on turns the slot on.
+// 0/false/off forces it off. The browser calls this with no env.
+function featuredSlotEnabled(env) {
+  const source = env || {};
+  if (source.FEATURED_SLOT_ENABLED != null && String(source.FEATURED_SLOT_ENABLED).trim() !== '') {
+    const value = String(source.FEATURED_SLOT_ENABLED).trim().toLowerCase();
+    if (value === '0' || value === 'false' || value === 'off' || value === 'no') return false;
+    if (value === '1' || value === 'true' || value === 'on' || value === 'yes') return true;
+  }
+  return FEATURED_SLOT_ENABLED;
+}
+
+// Env wins when it is set. A blank env falls through to the constant.
+// Empty, non-http, and the placeholder all hide the buy CTA.
+function featuredPaymentHref(source) {
+  const env = source && typeof source === 'object' ? source : {};
+  const fromEnv = env.FEATURED_SLOT_PAYMENT_LINK != null ? String(env.FEATURED_SLOT_PAYMENT_LINK).trim() : '';
+  const value = fromEnv || String(FEATURED_SLOT_PAYMENT_LINK || '').trim();
+  if (!value || value === FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER) return '';
+  if (!/^https?:\/\//i.test(value)) return '';
+  return value;
+}
+
+// `sponsored` is accepted and ignored. The paid row must not drop or reorder anyone.
+function organicCreators(sorted, sponsored) {
+  if (sponsored && !Array.isArray(sorted)) return [];
+  return Array.isArray(sorted) ? sorted.slice() : [];
+}
+
+function featuredBuyCtaHtml(clubName, source) {
+  const href = featuredPaymentHref(source);
+  if (!clubName || !href) return '';
+  return `<p class="featured-buy"><a class="featured-buy-link" href="${sponsorshipEscape(href)}" data-frfc-link="featured_buy" data-frfc-club="${sponsorshipEscape(clubName)}">Feature your channel here</a> <span class="featured-buy-price">${sponsorshipEscape(FEATURED_SLOT_PRICE)}</span></p>`;
+}
+
+// Visible "Sponsored" and "Featured" labels. No rank, no vote, no rating.
+// Every anchor uses rel="sponsored noopener" and data-frfc-link="featured".
+// Not an h2 — the organic list owns the ranking.
 function sponsoredSlotHtml(clubName, creator, liveCta) {
   const name = creator && creator.name ? String(creator.name) : '';
   if (!clubName || !name) return '';
@@ -76,7 +128,6 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
   const channel = sponsorshipHttpUrl(creator.channel || creator.channel_url);
   const useLive = !!(liveCta && liveCta.linkType === 'live_hub' && sponsorshipHttpUrl(liveCta.href));
   const youtube = useLive ? sponsorshipHttpUrl(liveCta.href) : channel;
-  const youtubeType = useLive ? 'live_hub' : 'channel';
   const youtubeLabel = useLive ? 'Watch live' : 'Watch on YouTube';
   const avatar = sponsorshipHttpUrl(creator.avatar || creator.avatar_url);
   const blurb = sponsorshipBlurb(creator.description);
@@ -88,8 +139,11 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
     ? `<p class="sponsored-slot-subs">${sponsorshipEscape(sponsorshipSubs(subs))} subscribers</p>`
     : '';
   const blurbLine = blurb ? `<p class="sponsored-slot-blurb">${sponsorshipEscape(blurb)}</p>` : '';
+  const track = slug
+    ? ` data-frfc-link="featured" data-frfc-creator="${sponsorshipEscape(slug)}" data-frfc-club="${sponsorshipEscape(clubName)}"`
+    : '';
   const youtubeLink = youtube
-    ? `<a class="sponsored-slot-yt" href="${sponsorshipEscape(youtube)}" target="_blank" rel="sponsored noopener"${slug ? ` data-frfc-link="${youtubeType}" data-frfc-creator="${sponsorshipEscape(slug)}" data-frfc-club="${sponsorshipEscape(clubName)}"` : ''}>${youtubeLabel}</a>`
+    ? `<a class="sponsored-slot-yt" href="${sponsorshipEscape(youtube)}" target="_blank" rel="sponsored noopener"${track}>${youtubeLabel}</a>`
     : '';
   return `<section class="sponsored-slot" aria-label="Sponsored">
   <div class="sponsored-slot-labels">
@@ -100,7 +154,7 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
   <div class="sponsored-slot-body">
     ${portrait}
     <div class="sponsored-slot-copy">
-      ${profile ? `<a class="sponsored-slot-name" href="${sponsorshipEscape(profile)}" rel="sponsored noopener">${sponsorshipEscape(name)}</a>` : `<span class="sponsored-slot-name">${sponsorshipEscape(name)}</span>`}
+      ${profile ? `<a class="sponsored-slot-name" href="${sponsorshipEscape(profile)}" rel="sponsored noopener"${track}>${sponsorshipEscape(name)}</a>` : `<span class="sponsored-slot-name">${sponsorshipEscape(name)}</span>`}
       ${subsLine}
       ${blurbLine}
       ${youtubeLink}
@@ -110,5 +164,16 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { isSponsorshipActive, sponsoredSlotHtml };
+  module.exports = {
+    isSponsorshipActive,
+    sponsoredSlotHtml,
+    featuredSlotEnabled,
+    featuredPaymentHref,
+    featuredBuyCtaHtml,
+    organicCreators,
+    FEATURED_SLOT_ENABLED,
+    FEATURED_SLOT_PRICE,
+    FEATURED_SLOT_PAYMENT_LINK,
+    FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER,
+  };
 }

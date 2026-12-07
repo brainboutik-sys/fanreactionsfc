@@ -1431,6 +1431,41 @@ function notFoundHtml(html, reqPath) {
 
 // Duplicated from js/lib/club-sponsorship.js — this function file cannot
 // require a shared module. Keep the two copies in sync.
+const FEATURED_SLOT_ENABLED = false;
+const FEATURED_SLOT_PRICE = 'CHF 5 / week';
+const FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER = 'TODO_REPLACE_WITH_FEATURED_SLOT_PAYMENT_LINK';
+const FEATURED_SLOT_PAYMENT_LINK = FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;
+
+function featuredSlotEnabled(env) {
+  const source = env || {};
+  if (source.FEATURED_SLOT_ENABLED != null && String(source.FEATURED_SLOT_ENABLED).trim() !== '') {
+    const value = String(source.FEATURED_SLOT_ENABLED).trim().toLowerCase();
+    if (value === '0' || value === 'false' || value === 'off' || value === 'no') return false;
+    if (value === '1' || value === 'true' || value === 'on' || value === 'yes') return true;
+  }
+  return FEATURED_SLOT_ENABLED;
+}
+
+function featuredPaymentHref(source) {
+  const env = source && typeof source === 'object' ? source : {};
+  const fromEnv = env.FEATURED_SLOT_PAYMENT_LINK != null ? String(env.FEATURED_SLOT_PAYMENT_LINK).trim() : '';
+  const value = fromEnv || String(FEATURED_SLOT_PAYMENT_LINK || '').trim();
+  if (!value || value === FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER) return '';
+  if (!/^https?:\/\//i.test(value)) return '';
+  return value;
+}
+
+function organicCreators(sorted, sponsored) {
+  if (sponsored && !Array.isArray(sorted)) return [];
+  return Array.isArray(sorted) ? sorted.slice() : [];
+}
+
+function featuredBuyCtaHtml(clubName, source) {
+  const href = featuredPaymentHref(source);
+  if (!clubName || !href) return '';
+  return `<p class="featured-buy"><a class="featured-buy-link" href="${sponsorshipEscape(href)}" data-frfc-link="featured_buy" data-frfc-club="${sponsorshipEscape(clubName)}">Feature your channel here</a> <span class="featured-buy-price">${sponsorshipEscape(FEATURED_SLOT_PRICE)}</span></p>`;
+}
+
 function isSponsorshipActive(row, now) {
   if (!row || !row.creator_id) return false;
   const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
@@ -1498,7 +1533,6 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
   const channel = sponsorshipHttpUrl(creator.channel || creator.channel_url);
   const useLive = !!(liveCta && liveCta.linkType === 'live_hub' && sponsorshipHttpUrl(liveCta.href));
   const youtube = useLive ? sponsorshipHttpUrl(liveCta.href) : channel;
-  const youtubeType = useLive ? 'live_hub' : 'channel';
   const youtubeLabel = useLive ? 'Watch live' : 'Watch on YouTube';
   const avatar = sponsorshipHttpUrl(creator.avatar || creator.avatar_url);
   const blurb = sponsorshipBlurb(creator.description);
@@ -1510,8 +1544,11 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
     ? `<p class="sponsored-slot-subs">${sponsorshipEscape(sponsorshipSubs(subs))} subscribers</p>`
     : '';
   const blurbLine = blurb ? `<p class="sponsored-slot-blurb">${sponsorshipEscape(blurb)}</p>` : '';
+  const track = slug
+    ? ` data-frfc-link="featured" data-frfc-creator="${sponsorshipEscape(slug)}" data-frfc-club="${sponsorshipEscape(clubName)}"`
+    : '';
   const youtubeLink = youtube
-    ? `<a class="sponsored-slot-yt" href="${sponsorshipEscape(youtube)}" target="_blank" rel="sponsored noopener"${slug ? ` data-frfc-link="${youtubeType}" data-frfc-creator="${sponsorshipEscape(slug)}" data-frfc-club="${sponsorshipEscape(clubName)}"` : ''}>${youtubeLabel}</a>`
+    ? `<a class="sponsored-slot-yt" href="${sponsorshipEscape(youtube)}" target="_blank" rel="sponsored noopener"${track}>${youtubeLabel}</a>`
     : '';
   return `<section class="sponsored-slot" aria-label="Sponsored">
   <div class="sponsored-slot-labels">
@@ -1522,7 +1559,7 @@ function sponsoredSlotHtml(clubName, creator, liveCta) {
   <div class="sponsored-slot-body">
     ${portrait}
     <div class="sponsored-slot-copy">
-      ${profile ? `<a class="sponsored-slot-name" href="${sponsorshipEscape(profile)}" rel="sponsored noopener">${sponsorshipEscape(name)}</a>` : `<span class="sponsored-slot-name">${sponsorshipEscape(name)}</span>`}
+      ${profile ? `<a class="sponsored-slot-name" href="${sponsorshipEscape(profile)}" rel="sponsored noopener"${track}>${sponsorshipEscape(name)}</a>` : `<span class="sponsored-slot-name">${sponsorshipEscape(name)}</span>`}
       ${subsLine}
       ${blurbLine}
       ${youtubeLink}
@@ -1638,14 +1675,12 @@ function latestFanVideos(creators) {
     .slice(0, 8);
 }
 
-// The sponsored creator is omitted. Positions are 1..N over the organic
-// list only, matching the visible rank numbers and numberOfItems.
-function hubItemList(club, creators, sponsored) {
-  const sid = sponsored && sponsored.id;
+// Positions are 1..N over this list. A featured slot does not remove
+// anyone, so the indices match the page with no sponsorship row.
+function hubItemList(club, creators) {
   const elements = [];
   (creators || []).forEach((c) => {
     if (!c || !c.name) return;
-    if (sid && c.id === sid) return;
     const slug = c.slug || slugify(c.name);
     const itemUrl = `${SITE_URL}/creators/${slug}`;
     const node = { '@type': 'Person', name: c.name, url: itemUrl };
@@ -1767,10 +1802,11 @@ exports.handler = async (event) => {
   // verified creators to the front of `creators` — ItemList JSON-LD is
   // built from this same order.
   creators.sort((a, b) => (b.subscriber_count || 0) - (a.subscriber_count || 0));
-  // Paid slot only. Failure, a missing table, or an inactive window hides
-  // the card. This never reorders `creators` and never adds a row to it.
+  // Paid slot only when FEATURED_SLOT_ENABLED (or the env override) is on.
+  // Off: no fetch and no slot markup. A row never reorders `creators`.
+  const featuredOn = featuredSlotEnabled(process.env);
   let sponsoredCreator = null;
-  if (sbKey && !isVideos) {
+  if (featuredOn && sbKey && !isVideos) {
     sponsoredCreator = await fetchActiveSponsorship(supabaseUrl, sbKey, clubSlug(club), directory);
   }
   const url = SITE_URL + canonicalPath;
@@ -1831,9 +1867,8 @@ exports.handler = async (event) => {
     ? hubYoutubeCta(sponsoredCreator, { inMatchWindow: inMatchWindow, enabled: windowEnabled })
     : null;
   const top = creators[0];
-  const sid = sponsoredCreator && sponsoredCreator.id;
-  const organic = creators.filter(c => !(sid && c.id === sid));
-  const claimTop = isMultiClub ? null : hubClaimTop(organic, null);
+  const organic = organicCreators(creators, sponsoredCreator);
+  const claimTop = isMultiClub ? null : hubClaimTop(organic, sponsoredCreator);
   const title = isMultiClub
     ? `${club} Football YouTubers | FanReactionsFC`
     : hubTitle(club, new Date());
@@ -1853,6 +1888,12 @@ exports.handler = async (event) => {
           ${verifiedPinned.map(c => `<li><a href="/creators/${esc(c.slug || slugify(c.name))}">${esc(c.name)}</a> <span class="badge badge-verified">Verified</span>${c.subscriber_count ? ` · ${formatNum(c.subscriber_count)} subscribers` : ''}</li>`).join('')}
         </ul>
       </section>` : '';
+
+  const featuredHtml = featuredOn
+    ? (sponsoredCreator
+      ? sponsoredSlotHtml(club, sponsoredCreator, sponsorLiveCta)
+      : featuredBuyCtaHtml(club, process.env))
+    : '';
 
   let bodyHtml;
   let itemList;
@@ -1882,7 +1923,7 @@ exports.handler = async (event) => {
     </div>
     <div class="container section">
       <div class="club-feature-slots">
-        ${sponsoredCreator ? sponsoredSlotHtml(club, sponsoredCreator, sponsorLiveCta) : ''}
+        ${featuredHtml}
         ${verifiedBox}
       </div>
       ${organic.length ? `
@@ -1989,7 +2030,7 @@ exports.handler = async (event) => {
       <!-- Featured sponsorship and the Verified pin sit outside the ranked
            table. Neither is a ListItem and neither changes rank numbers. -->
       <div class="club-feature-slots">
-        ${sponsoredCreator ? sponsoredSlotHtml(club, sponsoredCreator, sponsorLiveCta) : ''}
+        ${featuredHtml}
         ${verifiedBox}
       </div>
       ${rankedHeading ? `
@@ -2019,7 +2060,7 @@ exports.handler = async (event) => {
       ${relatedHtml}
     </div>
     ${ssrFooter(otherClubs)}`;
-    itemList = hubItemList(club, creators, sponsoredCreator);
+    itemList = hubItemList(club, organic);
   }
 
   const collectionPage = {
@@ -2102,3 +2143,11 @@ async function fetchActiveSponsorship(supabaseUrl, sbKey, clubSlugValue, directo
 
 exports.isSponsorshipActive = isSponsorshipActive;
 exports.sponsoredSlotHtml = sponsoredSlotHtml;
+exports.featuredSlotEnabled = featuredSlotEnabled;
+exports.featuredPaymentHref = featuredPaymentHref;
+exports.featuredBuyCtaHtml = featuredBuyCtaHtml;
+exports.organicCreators = organicCreators;
+exports.FEATURED_SLOT_ENABLED = FEATURED_SLOT_ENABLED;
+exports.FEATURED_SLOT_PRICE = FEATURED_SLOT_PRICE;
+exports.FEATURED_SLOT_PAYMENT_LINK = FEATURED_SLOT_PAYMENT_LINK;
+exports.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER = FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;

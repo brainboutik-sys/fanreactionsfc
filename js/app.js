@@ -9,7 +9,7 @@
      js/lib/html.js    → escHtml(), safeUrl()
      js/lib/claim-ui.js → renderClaimModalHtml()
      js/lib/verified.js → isCurrentlyVerified(), verifiedBadgeHTML(), the Stripe Payment Link constant
-     js/lib/club-sponsorship.js → isSponsorshipActive(), sponsoredSlotHtml()
+     js/lib/club-sponsorship.js → isSponsorshipActive(), sponsoredSlotHtml(); FEATURED_SLOT_ENABLED
      js/lib/club-live-banner.js → clubLiveBannerHtml(); CLUB_LIVE_BANNER_ENABLED
      js/lib/article-poll.js → articlePollSectionHtml(); ARTICLE_POLL_ENABLED
      js/lib/peer-rank.js → buildPeerRank(), peerRankSectionHtml(); referral clicks stay on the owner RPC
@@ -585,7 +585,7 @@ function handleRoute() {
 // cookie, no storage id. credentials: 'omit' so the browser does not attach cookies.
 // sendBeacon cannot omit cookies, so this uses fetch keepalive instead.
 function creatorLinkKind(type) {
-  if (type === 'live' || type === 'channel' || type === 'poll' || type === 'live_hub' || type === 'streamwall_play') return type;
+  if (type === 'live' || type === 'channel' || type === 'poll' || type === 'live_hub' || type === 'streamwall_play' || type === 'featured' || type === 'featured_buy') return type;
   return '';
 }
 
@@ -2897,9 +2897,11 @@ function hubFaqAnswerHtml(faq) {
   return escHtml(faq.a);
 }
 
-// Paid card above the organic grid. A missing table, an error, or an
-// inactive window returns null. The caller does not reorder the ranking.
+// Paid card above the organic grid. The flag defaults off: no fetch.
+// A missing table, an error, or an inactive window returns null.
+// The caller does not reorder the ranking.
 async function loadActiveClubSponsor(club) {
+  if (typeof featuredSlotEnabled !== 'function' || !featuredSlotEnabled()) return null;
   if (typeof sb === 'undefined' || !sb || typeof isSponsorshipActive !== 'function') return null;
   try {
     const { data, error } = await sb.from('frfc_club_sponsorships')
@@ -2954,8 +2956,9 @@ function clubLiveBannerFor(club, clubCreators, fixtures, now) {
 // Ranking hub for a real club. /clubs/multi-club stays on renderClubPage.
 async function renderClubHub(club) {
   const bannerNow = new Date();
+  const featuredOn = typeof featuredSlotEnabled === 'function' && featuredSlotEnabled();
   const [sponsored, fixtures] = await Promise.all([
-    loadActiveClubSponsor(club),
+    featuredOn ? loadActiveClubSponsor(club) : Promise.resolve(null),
     loadClubLiveFixtures(club, bannerNow),
   ]);
   if (currentRoute.page !== 'club' || currentRoute.club !== club) return;
@@ -2964,13 +2967,15 @@ async function renderClubHub(club) {
   const sort = params.get('sort') || 'subs';
   const bySubs = creators.filter(c => c.team === club)
     .sort((a, b) => (b.subscriberCount || 0) - (a.subscriberCount || 0));
-  const organic = sponsored ? bySubs.filter(c => c.id !== sponsored.id) : bySubs.slice();
+  const organic = (typeof organicCreators === 'function')
+    ? organicCreators(bySubs, sponsored)
+    : bySubs.slice();
   const rankOf = new Map(organic.map((c, i) => [c.id, i + 1]));
   let shown = organic.slice();
   if (sort === 'name') shown.sort((a, b) => a.name.localeCompare(b.name));
   else if (sort === 'recent') shown.sort((a, b) => new Date(b.latestVideoDate || 0) - new Date(a.latestVideoDate || 0));
   const verifiedPinned = bySubs.filter(c => isCurrentlyVerified(c));
-  const claim = hubClaimTop(organic, null);
+  const claim = hubClaimTop(organic, sponsored);
   const subsLabel = claim && claim.subscriberCount ? formatNum(claim.subscriberCount) : '';
   const faqs = buildHubFaqs({
     club,
@@ -2991,6 +2996,11 @@ async function renderClubHub(club) {
   const clubUrl = clubPath(club);
   const inMatchWindow = typeof clubInMatchWindow === 'function' && clubInMatchWindow(fixtures, club, bannerNow);
   const liveBanner = clubLiveBannerFor(club, bySubs, fixtures, bannerNow);
+  const featuredHtml = !featuredOn
+    ? ''
+    : (sponsored && typeof sponsoredSlotHtml === 'function'
+      ? sponsoredSlotHtml(club, sponsored, (typeof hubYoutubeCta === 'function') ? hubYoutubeCta(sponsored, { inMatchWindow: inMatchWindow }) : null)
+      : (typeof featuredBuyCtaHtml === 'function' ? featuredBuyCtaHtml(club) : ''));
 
   updatePageMeta(
     hubTitle(club, new Date()),
@@ -3029,7 +3039,7 @@ async function renderClubHub(club) {
     </div>
     <div class="container section">
       <div class="club-feature-slots">
-        ${sponsored && typeof sponsoredSlotHtml === 'function' ? sponsoredSlotHtml(club, sponsored, (typeof hubYoutubeCta === 'function') ? hubYoutubeCta(sponsored, { inMatchWindow: inMatchWindow }) : null) : ''}
+        ${featuredHtml}
         ${verifiedPinned.length ? `
         <section class="club-verified-slot" aria-labelledby="club-verified-heading">
           <div class="club-verified-kicker">Pinned</div>
@@ -3152,7 +3162,7 @@ function renderClubPage(club) {
            .club-verified-slot (paid Verified pin) are siblings. Neither
            reorders #club-organic-ranking. -->
       <div class="club-feature-slots">
-        <div id="clubSponsoredSlot"></div>
+        ${(typeof featuredSlotEnabled === 'function' && featuredSlotEnabled()) ? '<div id="clubSponsoredSlot"></div>' : ''}
         ${verifiedPinned.length ? `
         <section class="club-verified-slot" aria-labelledby="club-verified-heading">
           <div class="club-verified-kicker">Pinned</div>
@@ -3194,17 +3204,25 @@ function renderClubPage(club) {
   `;
 
   loadClubRelatedNews(club);
-  loadClubSponsorship(club);
+  if (typeof featuredSlotEnabled === 'function' && featuredSlotEnabled()) loadClubSponsorship(club);
 }
 
-// Paid card above the organic grid. A missing table, an error, or an
-// inactive window removes the placeholder. The creator grid is already
-// rendered and is not sorted or filtered again here.
+// Paid card above the organic grid. The flag defaults off: no fetch
+// and the placeholder is removed. A missing table, an error, or an
+// inactive window shows the buy CTA only when a real Payment Link is
+// configured, otherwise it removes the placeholder. The creator grid
+// is already rendered and is not sorted or filtered again here.
 async function loadClubSponsorship(club) {
   const el = document.getElementById('clubSponsoredSlot');
   if (!el) return;
-  if (typeof sb === 'undefined' || !sb || typeof isSponsorshipActive !== 'function' || typeof sponsoredSlotHtml !== 'function') {
+  if (typeof featuredSlotEnabled !== 'function' || !featuredSlotEnabled()) {
     el.remove();
+    return;
+  }
+  const buyCta = typeof featuredBuyCtaHtml === 'function' ? featuredBuyCtaHtml(club) : '';
+  if (typeof sb === 'undefined' || !sb || typeof isSponsorshipActive !== 'function' || typeof sponsoredSlotHtml !== 'function') {
+    if (buyCta) el.outerHTML = buyCta;
+    else el.remove();
     return;
   }
   try {
@@ -3213,7 +3231,8 @@ async function loadClubSponsorship(club) {
       .eq('club_slug', clubSlug(club))
       .maybeSingle();
     if (error || !data || !isSponsorshipActive(data, new Date())) {
-      el.remove();
+      if (buyCta) el.outerHTML = buyCta;
+      else el.remove();
       return;
     }
     if (currentRoute.page !== 'club' || currentRoute.club !== club) return;

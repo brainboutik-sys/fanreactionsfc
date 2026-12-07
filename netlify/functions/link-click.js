@@ -1,9 +1,12 @@
 // POST /.netlify/functions/link-click
 // One row in frfc_link_clicks. The body may contain only:
 //   slug  — a creator slug that exists in frfc_streamers
-//   link  — "live", "channel", "poll", "live_hub", or "streamwall_play"
+//   link  — "live", "channel", "poll", "live_hub", "streamwall_play",
+//           "featured", or "featured_buy"
 //           live_hub is a club-hub YouTube button during a match.
 //           streamwall_play is a Streamwall add or open. Neither is "live".
+//           featured is a click on the paid Featured club slot.
+//           featured_buy is the "Feature your channel here" link.
 //   club  — optional page-context club name
 //   path  — site path, no query string
 // Anything else in the JSON is ignored and not stored. The function does
@@ -13,6 +16,8 @@
 // is applied by hand. It is not run by deploy. link_type "poll" also
 // needs 20261113094115_frfc_article_poll_votes.sql. link_type "live_hub"
 // and "streamwall_play" need 20261123085258_frfc_link_clicks_live_hub.sql.
+// link_type "featured" and "featured_buy" need
+// 20261207160000_frfc_link_clicks_featured.sql.
 // Until the check constraint allows a type, that insert returns 503.
 
 const { frfcLinkTypeOk } = require('../../js/lib/live-match-window.js');

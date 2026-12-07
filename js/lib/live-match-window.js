@@ -20,7 +20,7 @@ const LIVE_UPCOMING_AFTER_MS = 30 * 60 * 1000;
 const LIVE_RESCAN_COVER_BEFORE_MS = 45 * 60 * 1000;
 const LIVE_RESCAN_COVER_AFTER_MS = 30 * 60 * 1000;
 
-const FRFC_LINK_TYPES = ['live', 'channel', 'poll', 'live_hub', 'streamwall_play'];
+const FRFC_LINK_TYPES = ['live', 'channel', 'poll', 'live_hub', 'streamwall_play', 'featured', 'featured_buy'];
 
 const LIVE_TERMINAL = {
   FINISHED: true,

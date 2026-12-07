@@ -666,6 +666,10 @@ img.review-avatar{background:var(--bg-hover)}
 .sponsored-slot-name:hover{text-decoration:underline}
 .sponsored-slot-subs,.sponsored-slot-blurb{margin:4px 0 0;color:var(--text-dim);font-size:var(--fs-sm);line-height:1.45}
 .sponsored-slot-yt{display:inline-block;margin-top:8px;font-size:var(--fs-sm);font-weight:700;color:var(--navy)}
+.featured-buy{margin:0 0 16px;font-size:var(--fs-sm);color:var(--text-dim)}
+.featured-buy-link{font-weight:700;color:var(--navy);text-decoration:none}
+.featured-buy-link:hover{text-decoration:underline}
+.featured-buy-price{margin-left:8px;color:var(--text-muted)}
 @media(max-width:600px){
   .sponsored-slot{padding:14px}
   .sponsored-slot-avatar,.sponsored-slot-fallback{width:48px;height:48px}

@@ -147,6 +147,32 @@ test('a poll link click is stored as link_type poll', async () => {
   })).link, 'poll');
 });
 
+test('featured and featured_buy are stored as their own link types', async () => {
+  const inserts = [];
+  const fetchImpl = async (url, options = {}) => {
+    const href = String(url);
+    if (href.includes('frfc_streamers')) return json(200, [{ id: CREATOR, slug: 'aftv' }]);
+    if (href.includes('frfc_link_clicks')) {
+      inserts.push(JSON.parse(options.body));
+      return json(201, null);
+    }
+    return json(500, { message: 'unexpected' });
+  };
+  const slot = await withClickEnv(fetchImpl, () => click.handler(post({
+    slug: 'aftv', link: 'featured', club: 'Arsenal', path: '/clubs/arsenal',
+  })));
+  assert.equal(slot.statusCode, 200);
+  click.resetLimits();
+  const buy = await withClickEnv(fetchImpl, () => click.handler(post({
+    slug: 'aftv', link: 'featured_buy', club: 'Arsenal', path: '/clubs/arsenal',
+  })));
+  assert.equal(buy.statusCode, 200);
+  assert.deepEqual(inserts.map(row => row.link_type), ['featured', 'featured_buy']);
+  assert.equal(click.parseClick(JSON.stringify({
+    slug: 'aftv', link: 'featured', path: '/clubs/arsenal', club: 'Arsenal',
+  })).link, 'featured');
+});
+
 test('live_hub and streamwall_play are stored as their own link types', async () => {
   const inserts = [];
   const fetchImpl = async (url, options = {}) => {

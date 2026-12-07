@@ -17,7 +17,7 @@
 // needs 20261113094115_frfc_article_poll_votes.sql. link_type "live_hub"
 // and "streamwall_play" need 20261123085258_frfc_link_clicks_live_hub.sql.
 // link_type "featured" and "featured_buy" need
-// 20261207160000_frfc_link_clicks_featured.sql.
+// 20261207155054_frfc_link_clicks_featured.sql.
 // Until the check constraint allows a type, that insert returns 503.
 
 const { frfcLinkTypeOk } = require('../../js/lib/live-match-window.js');

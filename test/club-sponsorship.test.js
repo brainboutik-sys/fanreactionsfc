@@ -528,8 +528,8 @@ describe('club hub sponsored slot prerender', { concurrency: false }, () => {
 });
 
 test('featured link types are an additive check with a rollback and no sponsorship inserts', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207160000_frfc_link_clicks_featured.sql'), 'utf8');
-  const rollback = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207160000_frfc_link_clicks_featured.rollback.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207155054_frfc_link_clicks_featured.sql'), 'utf8');
+  const rollback = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261207155054_frfc_link_clicks_featured.rollback.sql'), 'utf8');
   assert.match(sql, /link_type in \('live', 'channel', 'poll', 'live_hub', 'streamwall_play', 'featured', 'featured_buy'\)/);
   assert.match(sql, /Not applied by the app or by CI/);
   assert.doesNotMatch(sql, /frfc_club_sponsorships/i);

@@ -1,4 +1,4 @@
--- Undo supabase/migrations/20261207160000_frfc_link_clicks_featured.sql.
+-- Undo supabase/migrations/20261207155054_frfc_link_clicks_featured.sql.
 -- Not applied by the app or by CI. Run this only to put the link_type
 -- check back. Delete the new rows first or the restored check fails.
 

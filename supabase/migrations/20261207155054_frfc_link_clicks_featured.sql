@@ -13,7 +13,7 @@
 -- counted as "live" or "channel". The counts view already groups by
 -- link_type, so these show as their own rows. No view change.
 --
--- Rollback: supabase/migrations/20261207160000_frfc_link_clicks_featured.rollback.sql
+-- Rollback: supabase/migrations/20261207155054_frfc_link_clicks_featured.rollback.sql
 
 alter table public.frfc_link_clicks
   drop constraint if exists frfc_link_clicks_link_type_check;

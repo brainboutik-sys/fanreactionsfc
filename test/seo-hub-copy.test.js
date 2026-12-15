@@ -25,22 +25,37 @@ test('hub and article copy blocks match the browser file', () => {
   }
 });
 
-test('Man United hub title and meta target the club queries; other clubs stay on the template', () => {
-  const now = new Date('2026-11-23T12:00:00Z');
-  const title = seo.hubTitle('Man United', now);
-  const meta = 'Man United fan YouTubers and Man Utd fan channels. Watchalongs, match reactions and fan TV from Manchester United YouTubers, ranked on FanReactionsFC.';
-  assert.equal(title, 'Manchester United YouTubers | FanReactionsFC');
-  assert.equal(title.length, 44);
-  assert.ok(title.length <= seo.HUB_TITLE_MAX);
-  assert.match(title, /\| FanReactionsFC$/);
-  assert.equal(seo.hubMeta('Man United', 48, 'UnitedStand', now), meta);
-  assert.equal(seo.hubMeta('Man United', 0, null, now), meta);
-  assert.equal(meta.length, 150);
-  assert.ok(meta.length >= 140 && meta.length <= 160);
+test('club hubs share the Arsenal ranked title; longer names keep Ranked inside 60', () => {
+  const now = new Date('2026-12-15T12:00:00Z');
+  const titles = {
+    Arsenal: 'Best Arsenal Fan YouTubers (2026) – Ranked | FanReactionsFC',
+    'Man City': 'Best Man City Fan YouTubers (2026) – Ranked | FanReactionsFC',
+    Liverpool: 'Best Liverpool Fan YouTubers 2026 – Ranked | FanReactionsFC',
+    'Man United': 'Best Man United Fan YouTubers 2026 – Ranked | FanReactionsFC',
+    Tottenham: 'Best Tottenham Fan YouTubers 2026 – Ranked | FanReactionsFC',
+    'Real Madrid': 'Best Real Madrid Fan YouTubers 2026 Ranked | FanReactionsFC',
+  };
+  for (const [club, title] of Object.entries(titles)) {
+    assert.equal(seo.hubTitle(club, now), title, club);
+    assert.ok(title.length <= seo.HUB_TITLE_MAX, club + ' ' + title.length + ' ' + title);
+    assert.match(title, /Best /);
+    assert.match(title, /Fan YouTubers/);
+    assert.match(title, /Ranked \| FanReactionsFC$/);
+  }
+  assert.equal(titles.Arsenal.length, 59);
+  assert.equal(titles['Man City'].length, 60);
+  assert.equal(titles.Liverpool.length, 59);
+  assert.equal(titles['Man United'].length, 60);
+  assert.equal(titles.Tottenham.length, 59);
+  assert.equal(titles['Real Madrid'].length, 59);
+  const united = seo.hubMeta('Man United', 48, 'UnitedStand', now);
+  assert.equal(united, 'The 48 best Man United fan YouTubers ranked: watchalongs, reactions and fan TV. #1 is UnitedStand. Updated December 2026.');
+  assert.ok(united.length <= seo.HUB_META_MAX, united.length + ' ' + united);
+  assert.match(seo.hubMeta('Man United', 0, null, now), /^Man United fan YouTubers:/);
   assert.equal(seo.hubH1('Man United'), 'Best Man United Fan YouTubers');
-  assert.equal(seo.hubTitle('Arsenal', now), 'Best Arsenal Fan YouTubers (2026) – Ranked | FanReactionsFC');
-  assert.equal(seo.hubTitle('Man City', now), 'Best Man City Fan YouTubers (2026) – Ranked | FanReactionsFC');
-  assert.match(seo.hubMeta('Liverpool', 34, 'NathanConnorTV', now), /^The 34 best Liverpool fan YouTubers ranked/);
+  assert.match(seo.hubMeta('Liverpool', 35, 'NathanConnorTV', now), /^The 35 best Liverpool fan YouTubers ranked/);
+  assert.match(seo.hubIntro('Arsenal', 84, 'AFTVmedia'), /^The best Arsenal fan YouTuber right now is AFTVmedia/);
+  assert.match(seo.hubIntro('Liverpool', 35, 'NathanConnorTV'), /^The best Liverpool fan YouTuber right now is NathanConnorTV/);
 });
 
 test('club hub title falls back once the ranked form exceeds 60 characters', () => {

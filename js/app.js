@@ -2114,10 +2114,15 @@ async function renderProfile(slug) {
   const isFav = favorites.has(c.id);
   const similar = creators.filter(s => s.team === c.team && s.id !== c.id).slice(0, 4);
 
-  updatePageMeta(
-    `${c.name} — Football Creator on FanReactionsFC`,
-    (c.description ? c.description.slice(0, 160) : `${c.name} is ${aOrAn(c.team)} ${c.team} football YouTuber on FanReactionsFC.`) + (c.subscriberCount ? ` ${formatNum(c.subscriberCount)} subscribers.` : '')
-  );
+  const clubName = (typeof creatorClubName === 'function') ? creatorClubName(c.team) : (c.team && c.team !== 'Multi-Club / Other' ? c.team : '');
+  const profileTitle = (typeof creatorSeoTitle === 'function')
+    ? creatorSeoTitle(c.name, c.team)
+    : `${c.name} | football YouTuber`;
+  const profileDescription = (typeof creatorSeoDescription === 'function')
+    ? creatorSeoDescription(c)
+    : `${c.name} is a football YouTuber on FanReactionsFC.`;
+  const profileBio = (typeof creatorBioText === 'function') ? creatorBioText(c) : (c.description || `${c.name} is a football YouTuber on FanReactionsFC.`);
+  updatePageMeta(profileTitle, profileDescription);
 
   document.getElementById('app').innerHTML = `
     <!-- ── Hero Header ─────────────────────────────────────────────────────── -->
@@ -2130,14 +2135,14 @@ async function renderProfile(slug) {
             ${c.channelCountry ? `<span class="cp-flag-badge">${countryFlag(c.channelCountry)}</span>` : ''}
           </div>
           <div class="cp-hero-info">
-            <div class="cp-hero-eyebrow">${crestImg(c.team, 'crest-sm')} ${escHtml(c.team)} ${c.league ? '&middot; ' + escHtml(c.league) : ''}</div>
+            <div class="cp-hero-eyebrow">${c.team ? `${crestImg(c.team, 'crest-sm')} <a href="${clubPath(c.team)}" onclick="event.preventDefault();navigate('${clubPath(c.team)}')">${escHtml(clubName || 'Multi-club')}</a>` : 'Football YouTuber'}${c.league ? ' &middot; ' + escHtml(c.league) : ''}</div>
             <h1 class="cp-hero-name">
               ${escHtml(c.name)}
               ${c.claimedBy ? '<img src="/img/icons/claimed-verified.png" alt="Claimed by the creator" title="Claimed by the creator" class="cp-claimed-icon">' : ''}
               ${verifiedBadgeHTML(c)}
               ${c.isLive ? '<span class="badge badge-live" style="vertical-align:middle">● LIVE</span>' : ''}
             </h1>
-            <p class="cp-hero-desc">${c.description ? escHtml(c.description) : escHtml(creatorIntroText(c))}</p>
+            <p class="cp-hero-desc">${escHtml(profileBio)}</p>
             ${(c.socialX || c.socialInstagram || c.socialTwitch || c.socialDiscord || c.socialTiktok) ? `
             <div class="cp-social-links">
               ${socialLinkHTML(c.socialX, 'x', 'X (Twitter)')}
@@ -2148,6 +2153,7 @@ async function renderProfile(slug) {
             </div>` : ''}
             <div class="cp-hero-actions">
               ${c.channel ? `<a href="${safeUrl(c.channel)}" target="_blank" rel="noopener" class="btn btn-accent cp-cta"${creatorLinkTrackAttrs(c.slug, 'channel', c.team)}>▶ Watch on YouTube</a>` : ''}
+              ${c.team ? `<a href="${clubPath(c.team)}" class="btn btn-on-dark" onclick="event.preventDefault();navigate('${clubPath(c.team)}')">${clubName ? `Best ${escHtml(c.team)} fan YouTubers` : 'More football YouTubers'}</a>` : ''}
               ${c.live ? `<a href="${safeUrl(c.live)}" target="_blank" rel="noopener" class="btn btn-on-dark"${creatorLinkTrackAttrs(c.slug, 'live', c.team)}><img src="/img/icons/live-now.png" alt="" class="btn-ico" onerror="this.style.display='none'"> Live / Streams</a>` : ''}
               <button class="btn btn-on-dark${isFav ? ' btn-favourited' : ''}" onclick="handleFavorite('${c.id}')" id="favBtn" aria-pressed="${isFav}">${isFav ? '★ Favourited' : '☆ Favourite'}${(favouriteCounts.get(c.id) || 0) > 0 ? ' <span class="fav-count-badge" id="favCount">' + (favouriteCounts.get(c.id)) + '</span>' : ''}</button>
               <button class="cp-report-link" onclick="openReportModal('${c.id}','${jsAttrStr(c.name)}')">Report issue</button>
@@ -2234,7 +2240,7 @@ async function renderProfile(slug) {
               <span class="cp-video-play">▶</span>
             </div>
             <div class="cp-video-info">
-              <div class="cp-video-title">${escHtml(c.latestVideoTitle || '')}</div>
+              <div class="cp-video-title">${escHtml(c.latestVideoTitle || 'Latest video')}</div>
               <div class="cp-video-meta">
                 ${c.latestVideoViews ? `<span>${formatNum(c.latestVideoViews)} views</span>` : ''}
               </div>
@@ -2786,10 +2792,17 @@ function discoverIntroText(filtered, leagueFilter, teamFilter, q, activeLeagues,
 // Generated intro paragraph for the Rankings page — varies by the
 // active league/team filter and names the current #1 by subscribers.
 function rankingsIntroText(ranked, leagueFilter, teamFilter) {
+  const scope = teamFilter || leagueFilter || '';
+  if (!scope) {
+    if (!ranked.length) {
+      return 'Football YouTubers ranked by subscribers. Watchalongs, match reactions and fan TV from independent fan channels.';
+    }
+    const leader = ranked[0];
+    return `${ranked.length} football YouTubers ranked by subscribers. ${leader.name} leads with ${formatNum(leader.subscriberCount)} subscribers. Watchalongs, match reactions and fan TV from independent fan channels.`;
+  }
   if (!ranked.length) return '';
   const top = ranked[0];
-  const scope = teamFilter || leagueFilter || '';
-  const scopePart = scope ? scope + ' ' : '';
+  const scopePart = scope + ' ';
   const n = ranked.length;
   const variants = [
     `${n} ${scopePart}creators are ranked here by subscribers, videos, total views, and Creator Battle record. ${top.name} leads with ${formatNum(top.subscriberCount)} subscribers.`,
@@ -3523,10 +3536,10 @@ async function renderRankings() {
       : 'Best Football Fan YouTubers Ranked';
   const rankingsScope = teamFilter || leagueFilter;
   updatePageMeta(
-    rankingsScope ? rankingsH1 + ' | FanReactionsFC' : 'Football YouTubers Rankings | FanReactionsFC',
+    rankingsScope ? rankingsH1 + ' | FanReactionsFC' : ('Best Football YouTubers (' + new Date().getUTCFullYear() + ') – Ranked | FanReactionsFC'),
     rankingsScope
       ? (rankingsIntro || 'Football fan YouTubers ranked by subscribers, videos, views, and Creator Battle record — updated daily.')
-      : 'Football YouTubers rankings: the top fan channels for watchalongs, match reactions and fan TV, ranked by YouTube subscribers on FanReactionsFC.'
+      : 'The best football YouTubers, ranked by subscribers. Watchalongs, match reactions and fan TV from independent fan channels on FanReactionsFC.'
   );
 
   document.getElementById('app').innerHTML = `

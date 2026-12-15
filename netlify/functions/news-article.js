@@ -23,6 +23,9 @@ const HUB_TITLE_MAX = 60;
 const HUB_META_MAX = 155;
 const HUB_COPY = {
   titleFull: 'Best {Club} Fan YouTubers ({YYYY}) – Ranked | FanReactionsFC',
+  titleRanked: 'Best {Club} Fan YouTubers {YYYY} – Ranked | FanReactionsFC',
+  // Same words as titleRanked, without the dash, when the dash form is over 60.
+  titleRankedPlain: 'Best {Club} Fan YouTubers {YYYY} Ranked | FanReactionsFC',
   titleShort: 'Best {Club} Fan YouTubers {YYYY} | FanReactionsFC',
   meta: 'The {N} best {Club} fan YouTubers ranked: watchalongs, reactions and fan TV. #1 is {Top}. Updated {Month YYYY}.',
   metaNoRank: '{Club} fan YouTubers: watchalongs, reactions and fan TV. Updated {Month YYYY}.',
@@ -48,15 +51,10 @@ const HUB_COPY = {
   relatedAnchor: '{Club} fan YouTubers',
 };
 
-// Per-club <title> and meta description. Other clubs stay on HUB_COPY.
-// H1 stays on HUB_COPY.h1. Titles must be <= HUB_TITLE_MAX. Metas are
-// written to 140-160 characters and returned as-is (not clipped).
-const HUB_PAGE_OVERRIDES = {
-  'Man United': {
-    title: 'Manchester United YouTubers | FanReactionsFC',
-    meta: 'Man United fan YouTubers and Man Utd fan channels. Watchalongs, match reactions and fan TV from Manchester United YouTubers, ranked on FanReactionsFC.',
-  },
-};
+// Optional per-club <title> and meta. Empty so every club, including
+// Liverpool, Man United, Tottenham and Real Madrid, uses the same ranked
+// templates as Arsenal and Man City. H1 stays on HUB_COPY.h1.
+const HUB_PAGE_OVERRIDES = {};
 
 // ── Article templates ─────────────────────────────────────────────────────
 const ARTICLE_TITLE_MAX = 60;
@@ -161,9 +159,14 @@ function hubTitle(club, now) {
   const override = HUB_PAGE_OVERRIDES[club];
   if (override && override.title) return override.title;
   const yyyy = seoYear(now);
-  const full = seoFill(HUB_COPY.titleFull, { Club: club, YYYY: yyyy });
+  const vars = { Club: club, YYYY: yyyy };
+  const full = seoFill(HUB_COPY.titleFull, vars);
   if (full.length <= HUB_TITLE_MAX) return full;
-  return seoFill(HUB_COPY.titleShort, { Club: club, YYYY: yyyy });
+  const ranked = seoFill(HUB_COPY.titleRanked, vars);
+  if (ranked.length <= HUB_TITLE_MAX) return ranked;
+  const plain = seoFill(HUB_COPY.titleRankedPlain, vars);
+  if (plain.length <= HUB_TITLE_MAX) return plain;
+  return seoFill(HUB_COPY.titleShort, vars);
 }
 
 function hubH1(club) {

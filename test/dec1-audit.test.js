@@ -20,16 +20,30 @@ function sha12(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
 }
 
+function toPosix(rel) {
+  return String(rel).split(/[/\\]/).join('/');
+}
+
 function walkSources(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'img') continue;
-    const rel = path.relative(root, path.join(dir, entry.name));
+    const rel = toPosix(path.relative(root, path.join(dir, entry.name)));
     if (entry.isDirectory()) out.push(...walkSources(path.join(dir, entry.name)));
     else if (/\.(js|html|css|md|json)$/.test(entry.name) && rel !== 'test/dec1-audit.test.js') out.push(rel);
   }
   return out;
 }
+
+test('image scans compare source paths with forward slashes', () => {
+  const raw = path.win32.relative(
+    path.win32.join('C:', 'repo'),
+    path.win32.join('C:', 'repo', 'test', 'dec1-audit.test.js')
+  );
+  assert.equal(toPosix(raw), 'test/dec1-audit.test.js');
+  assert.equal(toPosix('test/dec1-audit.test.js'), 'test/dec1-audit.test.js');
+  assert.equal(walkSources(root).includes('test/dec1-audit.test.js'), false);
+});
 
 test('public HTML does not reference admin css or js', async () => {
   assert.doesNotMatch(indexHtml, /(?:href|src)="[^"]*admin\.(?:css|js)"/);
@@ -50,8 +64,12 @@ test('public HTML does not reference admin css or js', async () => {
 
 test('admin css loads on account and admin, and admin js stays on admin', () => {
   assert.equal(appJs.match(/(?<!un)loadAdminStylesheet\(\)/g).length, 3);
-  assert.match(appJs, /async function renderAccount\(\) \{\n  loadAdminStylesheet\(\);/);
-  assert.match(appJs, /async function renderAdmin\(\) \{\n  loadAdminStylesheet\(\);/);
+  const lfApp = appJs.replace(/\r\n/g, '\n');
+  const crlfApp = lfApp.replace(/\n/g, '\r\n');
+  assert.match(lfApp, /async function renderAccount\(\) \{\r?\n  loadAdminStylesheet\(\);/);
+  assert.match(crlfApp, /async function renderAccount\(\) \{\r?\n  loadAdminStylesheet\(\);/);
+  assert.match(lfApp, /async function renderAdmin\(\) \{\r?\n  loadAdminStylesheet\(\);/);
+  assert.match(crlfApp, /async function renderAdmin\(\) \{\r?\n  loadAdminStylesheet\(\);/);
   assert.match(appJs, /function loadAdminAssets\(\)/);
   assert.match(appJs, /script\.src = '\/js\/admin\.js'/);
   assert.match(appJs, /if \(path !== '\/account' && !path\.startsWith\('\/admin'\)\) unloadAdminStylesheet\(\);/);

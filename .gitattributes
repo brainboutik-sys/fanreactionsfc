@@ -1,0 +1,19 @@
+# Check out text as LF, including on Windows, so tests that read source
+# match the line endings stored in git. Do not renormalise existing blobs
+# just to add this file.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.svg binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.mp4 binary
+*.webm binary

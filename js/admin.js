@@ -98,6 +98,7 @@ function navItems() {
     { id: 'health',    icon: '&#9877;', label: 'Health', permission: 'health.view' },
     { id: 'users',     icon: '&#9823;', label: 'Users', permission: 'users.view' },
     { id: 'roles',     icon: '&#9878;', label: 'Roles', permission: 'roles.view' },
+    { id: 'banners', icon: '&#9645;', label: 'Banners', permission: 'promos.manage' },
     { id: 'settings',  icon: '&#9881;', label: 'Settings', permission: 'settings.manage' },
     { id: 'logs',      icon: '&#9776;', label: 'Activity Log', permission: 'logs.view' }
   ].filter(function(n) { return !n.permission || can(n.permission); });
@@ -154,7 +155,7 @@ function renderSidebar() {
 // doesn't have (e.g. reached via a stale bookmark or direct Admin.go()
 // call), show a plain access-denied message instead of attempting to load
 // data the server will reject anyway.
-var PAGE_PERMISSIONS = { queue: 'editorial_queue.manage', health: 'health.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', logs: 'logs.view', newsletter: 'newsletter.manage' };
+var PAGE_PERMISSIONS = { banners: 'promos.manage', queue: 'editorial_queue.manage', health: 'health.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', logs: 'logs.view', newsletter: 'newsletter.manage' };
 
 function renderPage() {
   var content = document.getElementById('adminContent');
@@ -176,6 +177,7 @@ function renderPage() {
   else if (adminPage === 'health')   { content.innerHTML = toggle + '<div class="admin-page-header"><div><h1 class="admin-page-title">Health</h1><div class="admin-page-subtitle">Loading…</div></div></div>'; loadAndRenderHealth(); }
   else if (adminPage === 'users')    { content.innerHTML = toggle + '<div class="admin-page-header"><div><h1 class="admin-page-title">Users</h1><div class="admin-page-subtitle">Loading…</div></div></div>'; loadAndRenderUsers(); }
   else if (adminPage === 'roles')    { content.innerHTML = toggle + '<div class="admin-page-header"><div><h1 class="admin-page-title">Roles</h1><div class="admin-page-subtitle">Loading…</div></div></div>'; loadAndRenderRoles(); }
+  else if (adminPage === 'banners')  { content.innerHTML = toggle + '<div class="admin-page-header"><div><h1 class="admin-page-title">Banners</h1><div class="admin-page-subtitle">Loading…</div></div></div>'; loadAndRenderBanners(); }
   else if (adminPage === 'settings') content.innerHTML = toggle + renderSettings();
   else if (adminPage === 'logs')     content.innerHTML = toggle + renderLogs();
 }
@@ -1557,6 +1559,174 @@ function exportNewsletterCsv() {
   URL.revokeObjectURL(url);
 }
 
+// ── Homepage banners ─────────────────────────────────────────────────────────
+// RLS (promos.manage) is the real gate for every write here.
+var allBanners = [];
+
+async function loadAndRenderBanners() {
+  var res = await sb.from('frfc_promo_banners').select('*').order('priority', { ascending: false }).order('created_at', { ascending: false });
+  if (adminPage !== 'banners') return;
+  var content = document.getElementById('adminContent');
+  var toggle = '<button class="admin-toggle-sidebar" onclick="document.getElementById(\'adminSidebar\').classList.toggle(\'open\')">&#9776;</button>';
+  if (res.error) {
+    content.innerHTML = toggle + '<div class="admin-page-header"><div><h1 class="admin-page-title">Banners</h1></div></div><div class="admin-card"><div class="admin-card-body" style="color:var(--red)">Failed to load banners: ' + escHtml(res.error.message) + '</div></div>';
+    return;
+  }
+  allBanners = res.data || [];
+  content.innerHTML = toggle + renderBanners();
+}
+
+function renderBanners() {
+  var live = pickPromo(allBanners);
+  var badges = { running: 'admin-badge-green', scheduled: 'admin-badge-blue', ended: 'admin-badge-dim', off: 'admin-badge-dim' };
+  var when = function(v) { return v ? new Date(v).toLocaleString() : ''; };
+  var rows = allBanners.map(function(b) {
+    var status = promoStatus(b);
+    var label = live && live.id === b.id ? 'On homepage' : status === 'running' ? 'Waiting' : status.charAt(0).toUpperCase() + status.slice(1);
+    return '<tr>' +
+      '<td><img src="' + escHtml(b.image_url) + '" alt="" style="width:160px;height:20px;object-fit:cover;border-radius:4px"></td>' +
+      '<td><div class="row-name">' + escHtml(b.name) + '</div><div class="row-dim">' + escHtml(b.link_url || 'No link') + '</div></td>' +
+      '<td><span class="admin-badge ' + badges[status] + '">' + label + '</span></td>' +
+      '<td class="row-dim">' + escHtml((when(b.starts_at) || 'Now') + ' → ' + (when(b.ends_at) || 'no end')) + '</td>' +
+      '<td>' + Number(b.priority) + '</td>' +
+      '<td><div class="row-actions">' +
+        '<button class="btn-admin btn-admin-ghost" onclick="Admin.openBanner(\'' + b.id + '\')">Edit</button>' +
+        '<button class="btn-admin btn-admin-ghost" onclick="Admin.toggleBanner(\'' + b.id + '\')">' + (b.is_active ? 'Turn off' : 'Turn on') + '</button>' +
+        '<button class="btn-admin btn-admin-danger" onclick="Admin.deleteBanner(\'' + b.id + '\')">Del</button>' +
+      '</div></td></tr>';
+  }).join('');
+
+  return '<div class="admin-page-header"><div><h1 class="admin-page-title">Banners</h1><div class="admin-page-subtitle">Homepage slot, between the statistics and Live Now. One banner shows at a time: highest priority, then newest.</div></div>' +
+    '<div class="admin-page-actions"><button class="btn-admin btn-admin-primary" onclick="Admin.openBanner()">+ Add banner</button></div></div>' +
+    '<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Preview</th><th>Banner</th><th>Status</th><th>Schedule</th><th>Priority</th><th>Actions</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:24px">No banners yet. The homepage shows the "Advertise here" placeholder.</td></tr>') +
+    '</tbody></table></div>';
+}
+
+// <input type="datetime-local"> wants local time without a zone.
+function toLocalInput(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function openBanner(id) {
+  var b = allBanners.find(function(x) { return x.id === id; }) || { is_active: true, priority: 0 };
+  var row = function(label, html) { return '<div class="admin-form-row"><label class="admin-form-label">' + label + '</label>' + html + '</div>'; };
+  var input = function(fid, type, value) { return '<input class="admin-form-input" id="' + fid + '" type="' + type + '" value="' + escHtml(value == null ? '' : String(value)) + '">'; };
+  var file = function(fid) { return '<input class="admin-form-input" id="' + fid + '" type="file" accept="image/jpeg,image/png,image/webp,image/gif">'; };
+  var modal = document.getElementById('adminModal');
+  modal.className = 'admin-modal';
+  modal.innerHTML =
+    '<button class="admin-modal-close" onclick="Admin.closeModal()" aria-label="Close">&times;</button>' +
+    '<div class="admin-modal-title">' + (id ? 'Edit banner' : 'Add banner') + '</div>' +
+    row('Name (only you see it)', input('pb_name', 'text', b.name)) +
+    row('Desktop image, 1200 × 150 px, max 2MB' + (id ? ' (leave empty to keep)' : ''), file('pb_file')) +
+    row('Phone image, 640 × 200 px (optional)', file('pb_mobile')) +
+    (b.mobile_image_url ? '<div class="admin-form-row"><label><input type="checkbox" id="pb_drop_mobile"> Remove the current phone image</label></div>' : '') +
+    row('Image description (read aloud by screen readers)', input('pb_alt', 'text', b.alt_text)) +
+    row('Link (https://… or /page, optional)', input('pb_link', 'text', b.link_url)) +
+    row('Start (optional)', input('pb_start', 'datetime-local', toLocalInput(b.starts_at))) +
+    row('End (optional)', input('pb_end', 'datetime-local', toLocalInput(b.ends_at))) +
+    row('Priority (higher wins)', input('pb_priority', 'number', b.priority)) +
+    '<div class="admin-form-row"><label><input type="checkbox" id="pb_active"' + (b.is_active ? ' checked' : '') + '> Switched on</label></div>' +
+    '<div class="admin-form-actions"><button class="btn-admin btn-admin-ghost" onclick="Admin.closeModal()">Cancel</button><button class="btn-admin btn-admin-primary" id="pb_save" onclick="Admin.saveBanner(\'' + (id || '') + '\')">Save</button></div>';
+  var overlay = document.getElementById('adminModalOverlay');
+  overlay.classList.add('open');
+  activateModalA11y(overlay, modal, closeModal);
+}
+
+async function uploadBannerImage(file) {
+  var types = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+  if (!types[file.type]) throw new Error('Use a JPG, PNG, WebP or GIF image.');
+  if (file.size > 2 * 1024 * 1024) throw new Error('Image too large — max 2MB.');
+  var session = (await sb.auth.getSession()).data.session;
+  if (!session) throw new Error('Please sign in again.');
+  var path = crypto.randomUUID() + '.' + types[file.type];
+  var res = await fetch(SUPABASE_URL + '/storage/v1/object/promos/' + path, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': file.type },
+    body: file
+  });
+  if (!res.ok) throw new Error('Image upload failed.');
+  return SUPABASE_URL + '/storage/v1/object/public/promos/' + path;
+}
+
+// Best effort: a leftover file is harmless.
+async function removeBannerImages(urls) {
+  var prefix = SUPABASE_URL + '/storage/v1/object/public/promos/';
+  var names = urls.filter(function(u) { return u && u.indexOf(prefix) === 0; }).map(function(u) { return u.slice(prefix.length); });
+  if (names.length) { try { await sb.storage.from('promos').remove(names); } catch (e) {} }
+}
+
+async function saveBanner(id) {
+  var val = function(fid) { return document.getElementById(fid).value.trim(); };
+  var old = allBanners.find(function(x) { return x.id === id; });
+  var file = document.getElementById('pb_file').files[0];
+  var mobile = document.getElementById('pb_mobile').files[0];
+  var link = val('pb_link');
+  var start = val('pb_start'), end = val('pb_end');
+  if (!val('pb_name') || !val('pb_alt')) { toast('Name and image description are required', 'error'); return; }
+  if (!old && !file) { toast('Choose a desktop image', 'error'); return; }
+  if (link && !promoSafeHref(link)) { toast('The link must start with https:// or /', 'error'); return; }
+  if (start && end && new Date(end) <= new Date(start)) { toast('The end must be after the start', 'error'); return; }
+  var button = document.getElementById('pb_save');
+  button.disabled = true;
+  var uploaded = [];
+  try {
+    var dropMobile = document.getElementById('pb_drop_mobile');
+    var row = {
+      name: val('pb_name'), alt_text: val('pb_alt'), link_url: link || null,
+      starts_at: start ? new Date(start).toISOString() : null,
+      ends_at: end ? new Date(end).toISOString() : null,
+      priority: parseInt(val('pb_priority'), 10) || 0,
+      is_active: document.getElementById('pb_active').checked,
+      updated_at: new Date().toISOString()
+    };
+    if (file) { row.image_url = await uploadBannerImage(file); uploaded.push(row.image_url); }
+    if (mobile) { row.mobile_image_url = await uploadBannerImage(mobile); uploaded.push(row.mobile_image_url); }
+    else if (dropMobile && dropMobile.checked) row.mobile_image_url = null;
+    var res = old
+      ? await sb.from('frfc_promo_banners').update(row).eq('id', id).select('id')
+      : await sb.from('frfc_promo_banners').insert(row).select('id');
+    if (res.error || !res.data.length) throw new Error(res.error ? res.error.message : 'Not saved: permission denied.');
+    if (old) await removeBannerImages([row.image_url ? old.image_url : null, row.mobile_image_url !== undefined ? old.mobile_image_url : null]);
+    await logAction(old ? 'update' : 'create', 'banner', res.data[0].id, { name: row.name });
+    forgetHomePromo();
+    toast('Banner saved', 'success');
+    closeModal();
+    await loadAndRenderBanners();
+  } catch (e) {
+    await removeBannerImages(uploaded);
+    toast(e.message, 'error');
+    button.disabled = false;
+  }
+}
+
+async function toggleBanner(id) {
+  var b = allBanners.find(function(x) { return x.id === id; });
+  if (!b) return;
+  var res = await sb.from('frfc_promo_banners').update({ is_active: !b.is_active, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+  if (res.error || !res.data.length) { toast(res.error ? res.error.message : 'Permission denied', 'error'); return; }
+  await logAction(b.is_active ? 'unpublish' : 'publish', 'banner', id, { name: b.name });
+  forgetHomePromo();
+  await loadAndRenderBanners();
+}
+
+function deleteBanner(id) {
+  var b = allBanners.find(function(x) { return x.id === id; });
+  if (!b) return;
+  confirmDialog('Delete the banner "' + b.name + '"? This cannot be undone.', async function() {
+    var res = await sb.from('frfc_promo_banners').delete().eq('id', id).select('id');
+    if (res.error || !res.data.length) { toast(res.error ? res.error.message : 'Permission denied', 'error'); return; }
+    await removeBannerImages([b.image_url, b.mobile_image_url]);
+    await logAction('delete', 'banner', id, { name: b.name });
+    forgetHomePromo();
+    toast('Banner deleted', 'info');
+    await loadAndRenderBanners();
+  }, { title: 'Delete banner', confirmLabel: 'Delete' });
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 function renderSettings() {
   return '<div class="admin-page-header"><div><h1 class="admin-page-title">Settings</h1><div class="admin-page-subtitle">Platform configuration</div></div></div>' +
@@ -1757,6 +1927,10 @@ async function init() {
 
 // ── Public API ───────────────────────────────────────────────────────────────
 window.Admin = {
+  openBanner: openBanner,
+  saveBanner: saveBanner,
+  toggleBanner: toggleBanner,
+  deleteBanner: deleteBanner,
   checkAdmin: checkAdmin,
   renderHTML: renderHTML,
   init: init,

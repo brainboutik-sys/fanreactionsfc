@@ -239,6 +239,16 @@ picture:has(> .brand-logo-round),picture:has(> .frfc-banner-logo){display:conten
 .page-hero-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 
 /* ── Platform stat bar (home + inner pages) ─────────────────────────────── */
+/* ── Homepage banner slot ───────────────────────────────────────────── */
+.promo-slot{margin-top:24px}
+.promo-label{font-size:var(--fs-xs);color:var(--text-muted);text-align:right;margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+.promo-frame{display:block;width:100%;aspect-ratio:8/1;border-radius:var(--radius);overflow:hidden}
+.promo-frame picture,.promo-frame img{display:block;width:100%;height:100%;object-fit:cover}
+.promo-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:2px dashed var(--border);background:var(--bg-card);color:var(--text-dim);text-decoration:none;text-align:center;padding:8px}
+.promo-placeholder strong{color:var(--text);font-size:var(--fs-md)}
+.promo-placeholder span{font-size:var(--fs-sm)}
+.promo-placeholder:hover{border-color:var(--accent)}
+@media(max-width:600px){.promo-has-mobile,.promo-placeholder{aspect-ratio:16/5}}
 .platform-stat-bar{background:var(--bg-card);border-bottom:1px solid var(--border);padding:0}
 .platform-stats{display:flex;gap:0}
 .platform-stat{flex:1;padding:28px 24px;display:flex;flex-direction:column;align-items:center;gap:6px;border-right:1px solid var(--border);text-align:center;color:inherit;text-decoration:none}

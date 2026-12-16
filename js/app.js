@@ -1239,7 +1239,31 @@ function initSearch() {
 }
 
 // ── Render: Home ──────────────────────────────────────────────────────────
+// undefined until loaded; null means no running banner (placeholder shows).
+let homePromo;
+let homePromoRequest = null;
+function loadHomePromo() {
+  if (homePromoRequest) return homePromoRequest;
+  homePromoRequest = (async () => {
+    try {
+      const { data, error } = await sb.from('frfc_promo_banners').select('*').eq('is_active', true);
+      if (error) throw error;
+      homePromo = pickPromo(data);
+    } catch (e) {
+      homePromo = null;
+      homePromoRequest = null;
+    }
+    const slot = document.getElementById('homePromo');
+    if (slot) slot.innerHTML = promoSlotHTML(homePromo);
+  })();
+  return homePromoRequest;
+}
+
+// Admin changes show without a reload.
+function forgetHomePromo() { homePromo = undefined; homePromoRequest = null; }
+
 function renderHome() {
+  loadHomePromo().catch(() => {});
   const activeLeagues = getLeagues();
   const topBySubs = [...creators].filter(c => c.subscriberCount > 0).sort((a, b) => b.subscriberCount - a.subscriberCount).slice(0, 8);
   const liveNow = creators.filter(c => c.isLive);
@@ -1338,6 +1362,9 @@ function renderHome() {
         </div>
       </div>
     </div>
+
+    <!-- Homepage banner slot (managed in Admin > Banners) -->
+    <div class="container promo-slot" id="homePromo">${homePromo === undefined ? '<div class="promo-frame"></div>' : promoSlotHTML(homePromo)}</div>
 
     <!-- Live Now — leads right under the stat bar since seeing who's live
          is the site's core value proposition, ahead of Creator Battle. -->

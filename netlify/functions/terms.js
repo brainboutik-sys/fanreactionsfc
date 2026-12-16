@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SITE_URL = 'https://fanreactionsfc.com';
-const LAST_UPDATED = 'November 13, 2026';
+const LAST_UPDATED = 'December 16, 2026';
 
 let indexHtmlCache = null;
 function readIndexHtml() {

@@ -10,8 +10,10 @@ const SITE_URL = 'https://fanreactionsfc.com';
 
 // Unscoped /rankings head tags. Filtered ?league / ?team pages keep the
 // scoped "Best {scope} Fan YouTubers Ranked" title. H1 is unchanged.
-const RANKINGS_SEO_TITLE = 'Football YouTubers Rankings | FanReactionsFC';
-const RANKINGS_SEO_DESCRIPTION = 'Football YouTubers rankings: the top fan channels for watchalongs, match reactions and fan TV, ranked by YouTube subscribers on FanReactionsFC.';
+// Same shape as the club hubs that earn the clicks: Best + Football
+// YouTubers + year + Ranked. Keep the literal in js/app.js in sync.
+const RANKINGS_SEO_TITLE = `Best Football YouTubers (${new Date().getUTCFullYear()}) – Ranked | FanReactionsFC`;
+const RANKINGS_SEO_DESCRIPTION = 'The best football YouTubers, ranked by subscribers. Watchalongs, match reactions and fan TV from independent fan channels on FanReactionsFC.';
 
 const CLUB_SLUG_OVERRIDES = {
   'Man United': 'manchester-united',
@@ -223,9 +225,13 @@ exports.handler = async (event) => {
   const scope = teamFilter || leagueFilter || '';
   const h1 = scope ? `Best ${scope} Fan YouTubers Ranked` : 'Best Football Fan YouTubers Ranked';
   const top = ranked[0];
-  const visibleDescription = ranked.length
-    ? `${ranked.length} ${scope ? scope + ' ' : ''}football fan YouTubers ranked by subscribers.${top ? ` ${top.name} leads with ${formatNum(top.subscriber_count)} subscribers.` : ''} Updated from YouTube channel data.`
-    : 'Football fan YouTubers ranked by subscribers, videos, and views on FanReactionsFC.';
+  const visibleDescription = !scope
+    ? (ranked.length
+      ? `${ranked.length} football YouTubers ranked by subscribers.${top ? ` ${top.name} leads with ${formatNum(top.subscriber_count)} subscribers.` : ''} Watchalongs, match reactions and fan TV from independent fan channels.`
+      : 'Football YouTubers ranked by subscribers. Watchalongs, match reactions and fan TV from independent fan channels.')
+    : (ranked.length
+      ? `${ranked.length} ${scope} football fan YouTubers ranked by subscribers.${top ? ` ${top.name} leads with ${formatNum(top.subscriber_count)} subscribers.` : ''} Updated from YouTube channel data.`
+      : 'Football fan YouTubers ranked by subscribers, videos, and views on FanReactionsFC.');
   const title = scope ? h1 + ' | FanReactionsFC' : RANKINGS_SEO_TITLE;
   const description = scope ? visibleDescription : RANKINGS_SEO_DESCRIPTION;
   const url = SITE_URL + '/rankings';

@@ -5,6 +5,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const {
+  creatorClubName,
+  creatorSeoTitle,
+  creatorSeoDescription,
+  creatorBioText,
+  creatorVideoId,
+} = require('../../js/lib/creator-seo.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -51,6 +58,42 @@ function formatNum(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
   if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
   return String(n);
+}
+
+function creatorVideosHtml(creator) {
+  const latest = creatorVideoId(creator.latest_video_id);
+  const featured = creatorVideoId(creator.featured_video_id);
+  const items = [];
+  if (latest) {
+    const thumb = /^https?:\/\//i.test(creator.latest_video_thumbnail || '')
+      ? creator.latest_video_thumbnail
+      : `https://i.ytimg.com/vi/${latest}/hqdefault.jpg`;
+    const views = Number(creator.latest_video_views) > 0 ? formatNum(creator.latest_video_views) + ' views' : '';
+    items.push({
+      id: latest,
+      label: 'Latest video',
+      title: String(creator.latest_video_title || '').replace(/\s+/g, ' ').trim() || 'Latest video',
+      thumb,
+      views,
+    });
+  }
+  if (featured && featured !== latest) {
+    items.push({
+      id: featured,
+      label: 'Featured video',
+      title: 'Featured video',
+      thumb: `https://i.ytimg.com/vi/${featured}/hqdefault.jpg`,
+      views: '',
+    });
+  }
+  if (!items.length) return '';
+  return `
+        <div class="cp-section-card">
+          <div class="cp-section-head"><span class="cp-section-label">${items.length > 1 ? 'Videos' : esc(items[0].label)}</span></div>
+          <ul class="seo-list">
+            ${items.map(v => `<li><a href="https://www.youtube.com/watch?v=${esc(v.id)}" rel="noopener">${esc(v.title)}</a>${v.views ? ` · ${esc(v.views)}` : ''}</li>`).join('')}
+          </ul>
+        </div>`;
 }
 
 // Paid Verified tier. Keep in sync with js/lib/verified.js.
@@ -243,7 +286,9 @@ exports.handler = async (event) => {
   let extraClubs = [];
   try {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
-    const cols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until';
+    // Bio is description. Club link is team. Latest video is latest_video_*.
+    // featured_video_id is the pinned video. frfc_videos has no title.
+    const cols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until,featured_video_id,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,latest_video_views';
     const legacyCols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at';
     const base = `${supabaseUrl}/rest/v1/frfc_streamers?select=`;
     let res = await fetch(
@@ -295,28 +340,31 @@ exports.handler = async (event) => {
   }
 
   const url = `${SITE_URL}/creators/${canonicalSlug}`;
-  const subCount = creator.subscriber_count ? formatNum(creator.subscriber_count) : '';
-  const title = `${creator.name} — Football creator on FanReactionsFC`;
-  const description = creator.description
-    ? creator.description.replace(/\s+/g, ' ').trim().slice(0, 155)
-    : `Discover ${creator.name}, a ${creator.team} YouTube creator on FanReactionsFC${subCount ? ` · ${subCount} subscribers` : ''}.`;
+  const subCount = Number(creator.subscriber_count) > 0 ? formatNum(creator.subscriber_count) : '';
+  const title = creatorSeoTitle(creator.name, creator.team);
+  const description = creatorSeoDescription(creator);
   const image = creator.avatar_url || `${SITE_URL}/img/logo-wide.93482c78bb94.png`;
   const isOrg = MULTI_HOST.test(creator.name || '') || MULTI_HOST.test(canonicalSlug);
+  const clubName = creatorClubName(creator.team);
+  const clubHref = creator.team ? clubPath(creator.team) : '';
+  const clubCta = clubName
+    ? `<a href="${clubHref}" class="btn btn-on-dark">Best ${esc(clubName)} fan YouTubers</a>`
+    : (creator.team ? `<a href="${clubHref}" class="btn btn-on-dark">More football YouTubers</a>` : '');
 
   const stats = [];
-  if (creator.subscriber_count) stats.push(`<div class="cp-stat-card cp-stat-card--primary"><div class="cp-stat-label">Subscribers</div><div class="cp-stat-num">${esc(subCount)}</div></div>`);
+  if (subCount) stats.push(`<div class="cp-stat-card cp-stat-card--primary"><div class="cp-stat-label">Subscribers</div><div class="cp-stat-num">${esc(subCount)}</div></div>`);
 
   const bodyHtml = `
     <div class="cp-hero">
       <div class="container">
         <div class="cp-hero-inner">
           <div class="cp-hero-info">
-            <div class="cp-hero-eyebrow">${creator.team ? `<a href="${clubPath(creator.team)}">${esc(creator.team)}</a>` : 'Football creator'}</div>
+            <div class="cp-hero-eyebrow">${clubHref ? `<a href="${clubHref}">${esc(clubName || 'Multi-club')}</a>` : 'Football YouTuber'}</div>
             <h1 class="cp-hero-name">${esc(creator.name)}${isCurrentlyVerified(creator) ? ' <span class="badge badge-verified">Verified</span>' : ''}</h1>
-            <p class="cp-hero-desc">${esc(creator.description || `${creator.name} is a ${creator.team} football YouTuber on FanReactionsFC.`)}</p>
+            <p class="cp-hero-desc">${esc(creatorBioText(creator))}</p>
             <div class="cp-hero-actions">
               ${creator.channel_url ? `<a href="${esc(creator.channel_url)}" rel="noopener" class="btn btn-accent" data-frfc-link="channel" data-frfc-creator="${esc(canonicalSlug)}" data-frfc-club="${esc(creator.team || '')}">Watch on YouTube</a>` : ''}
-              ${creator.team && creator.team !== 'Multi-Club / Other' ? `<a href="${clubPath(creator.team)}" class="btn btn-on-dark">best ${esc(creator.team)} fan YouTubers</a>` : (creator.team ? `<a href="${clubPath(creator.team)}" class="btn btn-on-dark">More ${esc(creator.team)} creators</a>` : '')}
+              ${clubCta}
             </div>
           </div>
         </div>
@@ -325,6 +373,7 @@ exports.handler = async (event) => {
     ${stats.length ? `<div class="cp-stats-bar"><div class="container"><div class="cp-stat-cards">${stats.join('')}</div></div></div>` : ''}
     <div class="container cp-body">
       <div class="cp-main">
+        ${creatorVideosHtml(creator)}
         ${similar.length ? `
         <div class="cp-section-card">
           <div class="cp-section-head">

@@ -51,7 +51,7 @@ test('shared head and prerendered pages include og:site_name and twitter:title',
   assert.match(indexHtml, /<meta name="twitter:title" content="FanReactionsFC — Discover the Best Football YouTubers">/);
   const pages = [
     ['../netlify/functions/home.js', { path: '/' }, /Discover the Best Football YouTubers/],
-    ['../netlify/functions/rankings.js', { path: '/rankings', queryStringParameters: {} }, /Football YouTubers Rankings \| FanReactionsFC/],
+    ['../netlify/functions/rankings.js', { path: '/rankings', queryStringParameters: {} }, /Best Football YouTubers \(\d{4}\) – Ranked \| FanReactionsFC/],
     ['../netlify/functions/discover.js', { path: '/discover' }, /Discover/],
     ['../netlify/functions/news.js', { path: '/news' }, /FanReactionsFC News/],
     ['../netlify/functions/tools.js', { path: '/tools' }, /Tools \| FanReactionsFC/],
@@ -158,7 +158,10 @@ test('creator and stats prerenders set twitter:title and og:site_name', async ()
       const creator = await require('../netlify/functions/creator-og.js').handler({ path: '/creators/aftvmedia' });
       assert.equal(creator.statusCode, 200);
       assert.match(creator.body, /property="og:site_name" content="FanReactionsFC"/);
-      assert.match(creator.body, /<meta name="twitter:title" content="AFTVmedia — Football creator on FanReactionsFC">/);
+      assert.match(creator.body, /<meta name="twitter:title" content="AFTVmedia – Arsenal football YouTuber \| FanReactionsFC">/);
+      assert.match(creator.body, /AFTVmedia is an Arsenal football YouTuber/);
+      assert.match(creator.body, /href="\/clubs\/arsenal"/);
+      assert.doesNotMatch(creator.body, /noindex/);
       const stats = await require('../netlify/functions/creator-stats.js').handler({ path: '/creators/aftvmedia/stats' });
       assert.equal(stats.statusCode, 200);
       assert.match(stats.body, /property="og:site_name" content="FanReactionsFC"/);

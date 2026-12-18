@@ -3,6 +3,7 @@
 // renderBecomeCreator() in js/app.js.
 
 const fs = require('fs');
+const { studioPromoHTML } = require('../../js/lib/studio-promo.js');
 const path = require('path');
 
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -180,6 +181,8 @@ exports.handler = async (event) => {
           <li>Cross-promote on X and football communities</li>
           <li><a href="/submit">Submit your channel to FanReactionsFC</a> so fans can discover you</li>
         </ul>
+
+        ${studioPromoHTML()}
 
         <h2 id="tut-faq">Frequently Asked Questions</h2>
         <h3>Is it free to start a football live streaming channel on YouTube?</h3>

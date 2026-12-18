@@ -6195,6 +6195,7 @@ function renderBecomeCreator() {
     </div>
 
     <div class="container section">
+      ${studioPromoHTML()}
       <div class="sc-card" style="margin-bottom:24px">
         <div class="sc-body" style="padding:0;overflow:hidden">
           <div style="position:relative;aspect-ratio:16/9;width:100%;background:#000">

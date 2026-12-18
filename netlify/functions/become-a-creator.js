@@ -3,6 +3,7 @@
 // renderBecomeCreator() in js/app.js.
 
 const fs = require('fs');
+const { studioPromoHTML } = require('../../js/lib/studio-promo.js');
 const path = require('path');
 
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -119,6 +120,7 @@ exports.handler = async (event) => {
       </div>
     </div>
     <div class="container section">
+      ${studioPromoHTML()}
       <div class="tutorial-body">
         <div class="tutorial-toc">
           <div class="tutorial-toc-title">In this guide</div>

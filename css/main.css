@@ -239,6 +239,16 @@ picture:has(> .brand-logo-round),picture:has(> .frfc-banner-logo){display:conten
 .page-hero-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 
 /* ── Platform stat bar (home + inner pages) ─────────────────────────────── */
+/* ── Become a Creator: studio promotion ─────────────────────────────── */
+.studio-promo{max-width:860px;margin:0 auto 28px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
+.studio-promo h2{margin:4px 0 10px;color:var(--text)}
+.studio-promo p,.studio-promo li{color:var(--text-dim);line-height:1.6}
+.studio-promo img{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);margin:16px 0}
+.studio-promo ul{padding-left:20px;margin:0 0 14px}
+.studio-promo-label{font-size:var(--fs-xs);color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
+.studio-promo-check{font-size:var(--fs-sm)}
+.studio-promo-note{font-size:var(--fs-xs);margin:10px 0 0}
+
 /* ── Homepage banner slot ───────────────────────────────────────────── */
 .promo-slot{margin-top:24px}
 .promo-label{font-size:var(--fs-xs);color:var(--text-muted);text-align:right;margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}

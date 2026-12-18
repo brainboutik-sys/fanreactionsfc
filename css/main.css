@@ -241,7 +241,7 @@ picture:has(> .brand-logo-round),picture:has(> .frfc-banner-logo){display:conten
 /* ── Platform stat bar (home + inner pages) ─────────────────────────────── */
 /* ── Become a Creator: studio promotion ─────────────────────────────── */
 .studio-promo{max-width:860px;margin:0 auto 28px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
-.studio-promo h2{margin:4px 0 10px;color:var(--text)}
+aside.studio-promo h2{margin:4px 0 10px;padding:0;border:0;color:var(--text)}
 .studio-promo p,.studio-promo li{color:var(--text-dim);line-height:1.6}
 .studio-promo img{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:var(--radius-sm);margin:16px 0}
 .studio-promo ul{padding-left:20px;margin:0 0 14px}

@@ -120,7 +120,6 @@ exports.handler = async (event) => {
       </div>
     </div>
     <div class="container section">
-      ${studioPromoHTML()}
       <div class="tutorial-body">
         <div class="tutorial-toc">
           <div class="tutorial-toc-title">In this guide</div>
@@ -182,6 +181,8 @@ exports.handler = async (event) => {
           <li>Cross-promote on X and football communities</li>
           <li><a href="/submit">Submit your channel to FanReactionsFC</a> so fans can discover you</li>
         </ul>
+
+        ${studioPromoHTML()}
 
         <h2 id="tut-faq">Frequently Asked Questions</h2>
         <h3>Is it free to start a football live streaming channel on YouTube?</h3>

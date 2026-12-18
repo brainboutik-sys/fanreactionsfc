@@ -6195,7 +6195,6 @@ function renderBecomeCreator() {
     </div>
 
     <div class="container section">
-      ${studioPromoHTML()}
       <div class="sc-card" style="margin-bottom:24px">
         <div class="sc-body" style="padding:0;overflow:hidden">
           <div style="position:relative;aspect-ratio:16/9;width:100%;background:#000">
@@ -6330,6 +6329,8 @@ function renderBecomeCreator() {
           <li><strong>Cross-promote</strong> — share your stream link on X/Twitter and relevant football communities</li>
           <li><strong>Submit your channel</strong> — <a href="/submit" onclick="event.preventDefault();navigate('/submit')">add yourself to FanReactionsFC</a> so fans can discover you</li>
         </ul>
+
+        ${studioPromoHTML()}
 
         <h2 id="tut-faq">Frequently Asked Questions</h2>
         <div class="tutorial-faq">

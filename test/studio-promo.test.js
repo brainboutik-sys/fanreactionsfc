@@ -18,3 +18,11 @@ test('both copies of /become-a-creator include it', () => {
     assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes('${studioPromoHTML()}'), file);
   }
 });
+
+test('it sits between the channel-growth tips and the FAQ', () => {
+  for (const file of ['js/app.js', 'netlify/functions/become-a-creator.js']) {
+    const page = fs.readFileSync(path.join(root, file), 'utf8');
+    const at = page.indexOf('${studioPromoHTML()}');
+    assert.ok(page.indexOf('id="tut-tips">') < at && at < page.indexOf('id="tut-faq">'), file);
+  }
+});

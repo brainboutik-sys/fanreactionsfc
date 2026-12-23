@@ -636,6 +636,47 @@ function onCreatorLinkClick(e) {
 document.addEventListener('click', onCreatorLinkClick, true);
 document.addEventListener('auxclick', onCreatorLinkClick, true);
 
+// One row per click on the homepage banner or the Become a Creator studio
+// button. The body is placement, the page path, and the homepage banner id
+// when the slot has one. No account, no cookie, no storage id.
+function promoClickPlacement(value) {
+  if (value === 'home_banner' || value === 'become_creator_studio') return value;
+  return '';
+}
+
+function sendPromoClick(placement, banner) {
+  const kind = promoClickPlacement(placement);
+  if (!kind) return;
+  let path = '/';
+  try { path = String(location.pathname || '/'); } catch (e) { path = '/'; }
+  if (!path.startsWith('/')) path = '/';
+  path = path.slice(0, 200);
+  const payload = { placement: kind, path: path };
+  const bannerId = String(banner || '').trim();
+  if (kind === 'home_banner' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bannerId)) {
+    payload.banner = bannerId;
+  }
+  fetch('/.netlify/functions/promo-click', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+    keepalive: true,
+    credentials: 'omit',
+  }).catch(function () {});
+}
+
+function onPromoLinkClick(e) {
+  if (e.type === 'auxclick' && e.button !== 1) return;
+  const a = e.target && e.target.closest && e.target.closest('a[data-frfc-promo]');
+  if (!a) return;
+  sendPromoClick(
+    a.getAttribute('data-frfc-promo'),
+    a.getAttribute('data-frfc-promo-id')
+  );
+}
+document.addEventListener('click', onPromoLinkClick, true);
+document.addEventListener('auxclick', onPromoLinkClick, true);
+
 // Click handler for internal links
 document.addEventListener('click', e => {
   // Let the browser handle modified clicks natively (Ctrl/Cmd/Shift/Alt +
@@ -4021,7 +4062,7 @@ async function submitContact() {
 // tables, localStorage keys, GTM/GA4, YouTube embeds) — not boilerplate.
 // These are informational drafts; have counsel review before relying on them
 // as your sole compliance basis.
-const LEGAL_LAST_UPDATED = 'December 16, 2026';
+const LEGAL_LAST_UPDATED = 'December 23, 2026';
 
 function legalPageShell(eyebrow, title, bodyHtml) {
   document.getElementById('app').innerHTML = `
@@ -4359,7 +4400,7 @@ function renderPrivacyPolicy() {
       <tr><td>Name, email, message subject/body</td><td>You submit the Contact form or report/claim a creator profile</td><td>To respond to your request</td></tr>
       <tr><td>Anonymous device identifier (random UUID, no personal info)</td><td>Automatically, stored in your browser</td><td>To prevent repeat voting abuse in Creator Battle</td></tr>
       <tr><td>Random browser id and the article-poll choice</td><td>When you vote on a news article's "Who reacted best?" poll</td><td>To keep one vote per browser per article and to show the vote share</td></tr>
-      <tr><td>Click records: the creator, the kind of link (such as channel or watch live), the club, the site page and the time. They hold no IP address, device details, cookie or account ID</td><td>When you click a link to a creator</td><td>To see which creators and pages get clicked</td></tr>
+      <tr><td>Click records: the creator, the kind of link (such as channel, watch live or a promotional banner), the club, the site page and the time. They hold no IP address, device details, cookie or account ID</td><td>When you click a link to a creator or a promotional banner</td><td>To see which creators, banners and pages get clicked</td></tr>
       <tr><td>Usage analytics (pages viewed, approximate location, device type)</td><td>Only if you accept analytics cookies</td><td>To understand traffic and improve the site</td></tr>
       <tr><td>Email address, and a record of when/how you opted in</td><td>Only if you tick the newsletter opt-in box on the News page, an article, the site footer, or your Account settings, and confirm via email</td><td>To send you the optional FanReactionsFC email newsletter</td></tr><tr><td>Payment details (card, billing name, email), the channel URL you enter at checkout, subscription status, and the Stripe customer and subscription IDs</td><td>Only if you buy the paid Verified tier. You enter card details on Stripe's checkout page, never on our site</td><td>To take payment, switch on Verified status, and keep the records the law requires</td></tr>
     </table>

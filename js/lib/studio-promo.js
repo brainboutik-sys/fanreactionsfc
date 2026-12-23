@@ -19,7 +19,7 @@ function studioPromoHTML() {
           <li>With the overlay, a premium upgrade: scoreboard, lineups, league table and live chat that react as you run the show</li>
         </ul>
         <p class="studio-promo-check"><strong>Check before you switch:</strong> Stream Builder's Studio page describes streaming to YouTube. If you stream to several platforms at once, or rely on other StreamYard features such as local recording, confirm them with Stream Builder first. Pricing is on request.</p>
-        <a class="btn btn-primary btn-pill" href="${STUDIO_PROMO_URL}" target="_blank" rel="sponsored noopener">Ask about Stream Builder Studio</a>
+        <a class="btn btn-primary btn-pill" href="${STUDIO_PROMO_URL}" target="_blank" rel="sponsored noopener" data-frfc-promo="become_creator_studio">Ask about Stream Builder Studio</a>
         <p class="studio-promo-note">StreamYard is a trademark of its owner and is not connected with this offer.</p>
       </aside>`;
 }

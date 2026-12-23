@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SITE_URL = 'https://fanreactionsfc.com';
-const LAST_UPDATED = 'December 16, 2026';
+const LAST_UPDATED = 'December 23, 2026';
 
 let indexHtmlCache = null;
 function readIndexHtml() {
@@ -99,7 +99,7 @@ const BODY = `
       <tr><td>Name, email, message subject/body</td><td>You submit the Contact form or report/claim a creator profile</td><td>To respond to your request</td></tr>
       <tr><td>Anonymous device identifier (random UUID, no personal info)</td><td>Automatically, stored in your browser</td><td>To prevent repeat voting abuse in Creator Battle</td></tr>
       <tr><td>Random browser id and the article-poll choice</td><td>When you vote on a news article's "Who reacted best?" poll</td><td>To keep one vote per browser per article and to show the vote share</td></tr>
-      <tr><td>Click records: the creator, the kind of link (such as channel or watch live), the club, the site page and the time. They hold no IP address, device details, cookie or account ID</td><td>When you click a link to a creator</td><td>To see which creators and pages get clicked</td></tr>
+      <tr><td>Click records: the creator, the kind of link (such as channel, watch live or a promotional banner), the club, the site page and the time. They hold no IP address, device details, cookie or account ID</td><td>When you click a link to a creator or a promotional banner</td><td>To see which creators, banners and pages get clicked</td></tr>
       <tr><td>Usage analytics (pages viewed, approximate location, device type)</td><td>Only if you accept analytics cookies</td><td>To understand traffic and improve the site</td></tr>
       <tr><td>Email address, and a record of when/how you opted in</td><td>Only if you tick the newsletter opt-in box on the News page, an article, the site footer, or your Account settings, and confirm via email</td><td>To send you the optional FanReactionsFC email newsletter</td></tr><tr><td>Payment details (card, billing name, email), the channel URL you enter at checkout, subscription status, and the Stripe customer and subscription IDs</td><td>Only if you buy the paid Verified tier. You enter card details on Stripe's checkout page, never on our site</td><td>To take payment, switch on Verified status, and keep the records the law requires</td></tr>
     </table>

@@ -32,7 +32,9 @@ test('a banner is labelled and escaped; no banner shows the placeholder', () => 
   assert.match(html, /Advertisement/);
   assert.match(html, /rel="sponsored noopener"/);
   assert.ok(!html.includes('<script>'));
+  assert.match(html, /data-frfc-promo="home_banner"/);
   assert.match(promoSlotHTML(null), /Advertise here/);
+  assert.doesNotMatch(promoSlotHTML(null), /data-frfc-promo/);
 });
 
 test('index.html loads the helper before app.js', () => {

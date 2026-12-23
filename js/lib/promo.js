@@ -39,8 +39,12 @@ function promoSlotHTML(promo) {
     (promo.mobile_image_url ? '<source media="(max-width:600px)" srcset="' + promoEsc(promo.mobile_image_url) + '">' : '') +
     '<img src="' + promoEsc(promo.image_url) + '" alt="' + promoEsc(promo.alt_text) + '"></picture>';
   const cls = 'promo-frame' + (promo.mobile_image_url ? ' promo-has-mobile' : '');
+  const bannerId = typeof promo.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(promo.id)
+    ? promo.id
+    : '';
+  const track = ' data-frfc-promo="home_banner"' + (bannerId ? ' data-frfc-promo-id="' + promoEsc(bannerId) + '"' : '');
   const frame = href
-    ? '<a href="' + promoEsc(href) + '" class="' + cls + '"' + (external ? ' target="_blank" rel="sponsored noopener"' : '') + '>' + picture + '</a>'
+    ? '<a href="' + promoEsc(href) + '" class="' + cls + '"' + track + (external ? ' target="_blank" rel="sponsored noopener"' : '') + '>' + picture + '</a>'
     : '<div class="' + cls + '">' + picture + '</div>';
   return '<div class="promo-label">Advertisement</div>' + frame;
 }

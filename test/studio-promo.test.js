@@ -10,6 +10,7 @@ test('the studio promotion is disclosed, sponsored and its image exists', () => 
   assert.match(html, /Advertisement · partner link/);
   assert.match(html, /rel="sponsored noopener"/);
   assert.match(html, /referral=FanReactionsFC/);
+  assert.match(html, /data-frfc-promo="become_creator_studio"/);
   assert.ok(fs.existsSync(path.join(root, html.match(/<img src="\/([^"]+)"/)[1])));
 });
 

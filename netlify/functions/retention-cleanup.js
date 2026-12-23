@@ -5,6 +5,7 @@
 //   frfc_contact_messages  — 12 months from submission
 //   frfc_creator_reports   — 12 months from submission (whether resolved or not)
 //   frfc_link_clicks       — 90 days (click counts, not personal data)
+//   frfc_promo_clicks      — 90 days (banner click counts, not personal data)
 //
 // These are the only tables holding data collected from non-account free-text
 // forms (name/email/message); account-linked data (profile, favourites, etc.)
@@ -50,6 +51,17 @@ exports.handler = async () => {
     results.frfc_link_clicks = { ok: res.ok, deletedCount: Array.isArray(deleted) ? deleted.length : 0, status: res.status };
   } catch (e) {
     results.frfc_link_clicks = { ok: false, error: String(e) };
+  }
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/frfc_promo_clicks?created_at=lt.${encodeURIComponent(clickCutoff)}`,
+      { method: 'DELETE', headers }
+    );
+    const deleted = res.ok ? await res.json().catch(() => []) : [];
+    results.frfc_promo_clicks = { ok: res.ok, deletedCount: Array.isArray(deleted) ? deleted.length : 0, status: res.status };
+  } catch (e) {
+    results.frfc_promo_clicks = { ok: false, error: String(e) };
   }
 
   return ok({ cutoff, clickCutoff, results });

@@ -41,10 +41,15 @@ const HUB_COPY = {
   relatedAnchor: '{Club} fan YouTubers',
 };
 
-// Optional per-club <title> and meta. Empty so every club, including
-// Liverpool, Man United, Tottenham and Real Madrid, uses the same ranked
-// templates as Arsenal and Man City. H1 stays on HUB_COPY.h1.
-const HUB_PAGE_OVERRIDES = {};
+// Optional per-club <title> and meta. Man United's title is the full-name
+// line (restored 16 Dec 2026). Every other club uses the ranked templates.
+// H1 stays on HUB_COPY.h1. Meta stays on the ranked template; hubMeta adds
+// "Manchester United" beside "Man United" for that club only.
+const HUB_PAGE_OVERRIDES = {
+  'Man United': {
+    title: 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC',
+  },
+};
 
 // ── Article templates ─────────────────────────────────────────────────────
 const ARTICLE_TITLE_MAX = 60;
@@ -168,12 +173,13 @@ function hubMeta(club, count, topName, now) {
   if (override && override.meta) return override.meta;
   const month = seoMonthYear(now);
   const n = Number(count) || 0;
+  const label = club === 'Man United' ? 'Manchester United (Man United)' : club;
   if (!topName || n < 1) {
-    return seoClip(seoFill(HUB_COPY.metaNoRank, { Club: club, 'Month YYYY': month }), HUB_META_MAX);
+    return seoClip(seoFill(HUB_COPY.metaNoRank, { Club: label, 'Month YYYY': month }), HUB_META_MAX);
   }
   return seoClip(seoFill(HUB_COPY.meta, {
     N: n,
-    Club: club,
+    Club: label,
     Top: topName,
     'Month YYYY': month,
   }), HUB_META_MAX);

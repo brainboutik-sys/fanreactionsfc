@@ -339,7 +339,7 @@ test('the stats function prefers the RPC and never reads click rows', async () =
   assert.equal(model.clubSize, 5);
   assert.deepEqual(calls, [
     'https://example.test/rest/v1/rpc/frfc_creator_peer_rank',
-    'https://example.test/rest/v1/frfc_streamers?select=team,league,subscriber_count&order=id.asc',
+    'https://example.test/rest/v1/frfc_streamers?select=team,league,subscriber_count,total_view_count,video_count&order=id.asc',
   ]);
   assert.equal(calls.some(url => url.includes('frfc_link_clicks') || url.includes('frfc_owner_referral')), false);
 
@@ -539,7 +539,12 @@ test('league and overall ranks count the creators ahead', () => {
     { team: 'Barcelona', league: 'La Liga', subscriber_count: 900 },
   ];
   const model = peer.addSiteRanks({}, rows[1], rows);
-  assert.deepEqual([model.leagueRank, model.leagueSize, model.overallRank, model.overallSize], [2, 2, 3, 3]);
+  assert.deepEqual(model.ranks.subs.league, { rank: 2, size: 2 });
+  assert.deepEqual(model.ranks.subs.overall, { rank: 3, size: 3 });
+  assert.deepEqual(model.ranks.views, {}, 'no stored views means no views rank');
+  const counted = peer.addSiteRanks({}, { team: 'Arsenal', league: 'Premier League', total_view_count: 10, video_count: 7 },
+    [{ team: 'Arsenal', league: 'Premier League', total_view_count: 90, video_count: 2 }, { team: 'Arsenal', league: 'Premier League', total_view_count: 10, video_count: 7 }]);
+  assert.deepEqual([counted.ranks.views.club.rank, counted.ranks.videos.club.rank], [2, 1]);
   const html = peer.peerRankSectionHtml(model);
   assert.match(html, /img\/leagues\/premier-league\.png/);
   assert.match(html, /img\/crests\/chelsea/);

@@ -2246,20 +2246,20 @@ async function renderProfile(slug) {
       <div class="container">
         <div class="cp-stat-cards">
           ${c.subscriberCount ? `
-          <div class="cp-stat-card cp-stat-card--primary">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-subs">
             <div class="cp-stat-label">Subscribers</div>
             <div class="cp-stat-num">${formatNum(c.subscriberCount)}<span id="subGrowth" class="cp-stat-growth"></span></div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.totalViews ? `
-          <div class="cp-stat-card">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-views">
             <div class="cp-stat-label">Total Views</div>
             <div class="cp-stat-num">${formatNum(c.totalViews)}</div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.videoCount ? `
-          <div class="cp-stat-card">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-videos">
             <div class="cp-stat-label">Videos</div>
             <div class="cp-stat-num">${formatNum(c.videoCount)}</div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.uploadFrequency && c.uploadFrequency !== 'Unknown' ? `
           <div class="cp-stat-card">
             <div class="cp-stat-label">Upload Freq.</div>

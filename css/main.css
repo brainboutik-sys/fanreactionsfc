@@ -1531,3 +1531,20 @@ body.sww-dragging .sww-iframe-overlay{display:block}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
 ::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
+
+/* Peer rank measure: subscribers, total views or videos */
+.rank-by-input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+#creator-peer-rank{position:relative}
+.rank-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.cp-main .rank-head,#creator-peer-rank-mount .rank-head{padding-right:18px}
+.rank-head .rank-tabs{display:flex;gap:6px;margin:10px 0 0 auto}
+.rank-tab{display:inline-block;margin:0;border:1px solid var(--border);background:var(--bg-hover);color:var(--text-dim);border-radius:999px;padding:4px 10px;font-size:var(--fs-xs);font-weight:700;cursor:pointer}
+.rank-v{display:none}
+#rank-by-subs:checked~.stats-peers-metrics .rank-v--subs,#rank-by-views:checked~.stats-peers-metrics .rank-v--views,#rank-by-videos:checked~.stats-peers-metrics .rank-v--videos{display:block}
+#rank-by-subs:checked~.rank-head [for="rank-by-subs"],#rank-by-views:checked~.rank-head [for="rank-by-views"],#rank-by-videos:checked~.rank-head [for="rank-by-videos"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+#rank-by-subs:focus-visible~.rank-head [for="rank-by-subs"],#rank-by-views:focus-visible~.rank-head [for="rank-by-views"],#rank-by-videos:focus-visible~.rank-head [for="rank-by-videos"]{outline:2px solid var(--yellow);outline-offset:2px}
+.cp-stat-card--rank{margin:0;cursor:pointer;text-transform:none;letter-spacing:normal}
+.cp-stat-card--rank:hover{box-shadow:inset 0 -3px 0 var(--yellow)}
+body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"],body:has(#rank-by-views:checked) .cp-stat-card--rank[for="rank-by-views"],body:has(#rank-by-videos:checked) .cp-stat-card--rank[for="rank-by-videos"]{background:linear-gradient(135deg,var(--navy) 0%,#0d2d8a 100%)}
+body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"] .cp-stat-label,body:has(#rank-by-views:checked) .cp-stat-card--rank[for="rank-by-views"] .cp-stat-label,body:has(#rank-by-videos:checked) .cp-stat-card--rank[for="rank-by-videos"] .cp-stat-label{color:rgba(255,255,255,.55)}
+body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"] .cp-stat-num,body:has(#rank-by-views:checked) .cp-stat-card--rank[for="rank-by-views"] .cp-stat-num,body:has(#rank-by-videos:checked) .cp-stat-card--rank[for="rank-by-videos"] .cp-stat-num{color:#fff}

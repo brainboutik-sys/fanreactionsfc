@@ -22,7 +22,7 @@ const WEEK_MIN_DAYS = 5;
 const WEEK_MAX_DAYS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const PEER_RANK_DEFINITION = 'Club, league and overall rank count creators by current subscriber total: within the same club, within the same league, and across everyone listed on FanReactionsFC. Tied totals share a rank. Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one reading.';
+const PEER_RANK_DEFINITION = 'Club, league and overall rank count creators by current subscribers, total views or number of videos, whichever is selected: within the same club, within the same league, and across everyone listed on FanReactionsFC. Tied totals share a rank. Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one reading.';
 
 function loadClubMaps() {
   try {
@@ -351,23 +351,45 @@ function rowLeague(row) {
   return (row && (row.league || (teamData().TEAM_TO_LEAGUE || {})[row.team])) || '';
 }
 
-// League and overall rank by current subscribers. The directory is every
-// listed creator; a creator's rank is one more than the number ahead.
+const RANK_METRICS = [
+  { key: 'subs', tab: 'Subscribers', noun: 'subscribers', fields: ['subscriber_count', 'subscriberCount'] },
+  { key: 'views', tab: 'Total views', noun: 'total views', fields: ['total_view_count', 'totalViews'] },
+  { key: 'videos', tab: 'Videos', noun: 'number of videos', fields: ['video_count', 'videoCount'] },
+];
+
+function metricTotal(row, metric) {
+  for (const field of metric.fields) {
+    if (row && row[field] != null) return Number(row[field]) || 0;
+  }
+  return 0;
+}
+
+// Club, league and overall rank for each measure. The directory is every
+// listed creator; a creator's rank is one more than the number ahead. A
+// channel with no stored views or videos is left unranked on that measure.
 function addSiteRanks(model, creator, directory) {
   const rows = Array.isArray(directory) ? directory : [];
   if (!model || model.unavailable || !rows.length) return model;
-  const mine = subscriberTotal(creator);
-  const ahead = (list) => list.filter((row) => subscriberTotal(row) > mine).length;
   const league = rowLeague(creator);
-  const inLeague = league ? rows.filter((row) => rowLeague(row) === league) : [];
+  const slug = canonicalClubSlug(rowTeam(creator));
+  const groups = {
+    club: slug ? rows.filter((row) => canonicalClubSlug(rowTeam(row)) === slug) : [],
+    league: league ? rows.filter((row) => rowLeague(row) === league) : [],
+    overall: rows,
+  };
   model.teamName = rowTeam(creator);
-  model.overallRank = ahead(rows) + 1;
-  model.overallSize = rows.length;
-  if (inLeague.length) {
-    model.leagueName = league;
-    model.leagueRank = ahead(inLeague) + 1;
-    model.leagueSize = inLeague.length;
-  }
+  model.leagueName = groups.league.length ? league : '';
+  model.ranks = {};
+  RANK_METRICS.forEach((metric) => {
+    const mine = metricTotal(creator, metric);
+    const out = {};
+    Object.keys(groups).forEach((name) => {
+      const list = groups[name];
+      if (!list.length || (metric.key !== 'subs' && !mine)) return;
+      out[name] = { rank: list.filter((row) => metricTotal(row, metric) > mine).length + 1, size: list.length };
+    });
+    model.ranks[metric.key] = out;
+  });
   return model;
 }
 
@@ -448,24 +470,43 @@ function peerRankSectionHtml(model, esc) {
   const league = (data.LEAGUES || []).find((l) => l.name === row.leagueName);
   const crest = (data.TEAM_CRESTS || {})[row.teamName];
   const missing = row.unavailable ? 'Peer rank could not be loaded.' : '';
-  const leagueNum = row.leagueRank ? row.leagueRank + ' of ' + row.leagueSize : '—';
-  const leagueNote = row.leagueRank
-    ? 'By current subscribers among ' + row.leagueName + ' creators.'
-    : (missing || 'No league is listed for this channel.');
-  const overallNum = row.overallRank ? row.overallRank + ' of ' + row.overallSize : '—';
-  const overallNote = row.overallRank
-    ? 'By current subscribers among all creators on FanReactionsFC.'
-    : (missing || 'The overall rank could not be loaded.');
-  function tile(icon, label, num, note) {
-    return '<div class="stats-metric">' + icon + '<div class="stats-metric-label">' + label + '</div><div class="stats-metric-num">' + e(num) + '</div><p class="stats-metric-note">' + e(note) + '</p></div>';
+
+  function figure(metric, scope) {
+    const found = row.ranks && row.ranks[metric.key] && row.ranks[metric.key][scope];
+    // The club figure for subscribers is the one the database already gives.
+    if (scope === 'club' && metric.key === 'subs') return { num: parts.rankNum, note: parts.rankNote };
+    if (found) {
+      const who = scope === 'club' ? (row.clubLabel || row.teamName) + ' creators'
+        : scope === 'league' ? row.leagueName + ' creators' : 'all creators on FanReactionsFC';
+      return { num: found.rank + ' of ' + found.size, note: 'By ' + (metric.key === 'subs' ? 'current ' : '') + metric.noun + ' among ' + who + '.' };
+    }
+    if (missing) return { num: '—', note: missing };
+    if (scope === 'league' && !row.leagueName) return { num: '—', note: 'No league is listed for this channel.' };
+    return { num: '—', note: metric.key === 'subs' ? 'This rank could not be loaded.' : 'No figure is stored for ' + metric.noun + ' yet.' };
   }
+  function tile(icon, label, body) {
+    return '<div class="stats-metric">' + icon + '<div class="stats-metric-label">' + label + '</div>' + body + '</div>';
+  }
+  function values(num, note) {
+    return '<div class="stats-metric-num">' + e(num) + '</div><p class="stats-metric-note">' + e(note) + '</p>';
+  }
+  function rankTile(icon, label, scope) {
+    return tile(icon, label, RANK_METRICS.map((metric) => {
+      const v = figure(metric, scope);
+      return '<div class="rank-v rank-v--' + metric.key + '">' + values(v.num, v.note) + '</div>';
+    }).join(''));
+  }
+  // Radios and CSS switch the measure, so it works on server-rendered pages too.
+  const inputs = RANK_METRICS.map((m, i) => '<input type="radio" class="rank-by-input" name="rank-by" id="rank-by-' + m.key + '"' + (i ? '' : ' checked') + ' aria-label="Rank by ' + m.tab.toLowerCase() + '">').join('');
+  const tabs = RANK_METRICS.map((m) => '<label class="rank-tab" for="rank-by-' + m.key + '">' + m.tab + '</label>').join('');
   return '<section class="stats-peers" id="creator-peer-rank" aria-label="Peer rank">'
-    + '<h3 class="stats-uploads-title">Peer rank</h3>'
+    + inputs
+    + '<div class="rank-head"><h3 class="stats-uploads-title">Peer rank</h3><div class="rank-tabs">' + tabs + '</div></div>'
     + '<div class="stats-metrics stats-peers-metrics">'
-    + tile(iconImg(crest, e), 'Club rank', parts.rankNum, parts.rankNote)
-    + tile(iconImg(league && league.logo, e), 'League rank', leagueNum, leagueNote)
-    + tile(iconImg(SITE_RANK_ICON, e), 'Overall rank', overallNum, overallNote)
-    + tile(VIEWS_ICON_SVG, 'Views per video', parts.viewsNum, parts.viewsNote)
+    + rankTile(iconImg(crest, e), 'Club rank', 'club')
+    + rankTile(iconImg(league && league.logo, e), 'League rank', 'league')
+    + rankTile(iconImg(SITE_RANK_ICON, e), 'Overall rank', 'overall')
+    + tile(VIEWS_ICON_SVG, 'Views per video', values(parts.viewsNum, parts.viewsNote))
     + '</div>'
     + '<p class="stats-footnote">' + e(PEER_RANK_DEFINITION) + '</p>'
     + '</section>';

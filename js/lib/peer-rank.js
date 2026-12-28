@@ -22,7 +22,7 @@ const WEEK_MIN_DAYS = 5;
 const WEEK_MAX_DAYS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const PEER_RANK_DEFINITION = 'Views per video is the average of each video\'s latest stored view count in the last 30 days (one snapshot per video: the newest recorded_at in that window; a tie keeps the higher view count). The club median is the median of those averages across creators listed under the same club who have at least one snapshot. Week on week compares the latest subscriber snapshot with the earlier snapshot closest to seven days before it, and only when that gap is between 5 and 10 days. Club rank counts creators with the same club (display name, slug, and casing treated as one club) by current subscriber total. Tied totals share a rank. This does not use the 16 November 2026 subscriber snapshot.';
+const PEER_RANK_DEFINITION = 'Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one snapshot. Week on week compares the latest subscriber snapshot with the earlier snapshot closest to seven days before it, and only when that gap is between 5 and 10 days. Club rank counts creators with the same club (display name, slug, and casing treated as one club) by current subscriber total. Tied totals share a rank. This does not use the 16 November 2026 subscriber snapshot.';
 
 function loadClubMaps() {
   try {

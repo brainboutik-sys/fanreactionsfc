@@ -33,6 +33,8 @@ alter table public.frfc_channel_view_history enable row level security;
 
 revoke all on table public.frfc_channel_view_history from public, anon, authenticated;
 grant select on table public.frfc_channel_view_history to anon, authenticated;
+-- Admin's manual sync inserts as a signed-in user; the policy below limits it to admins.
+grant insert on table public.frfc_channel_view_history to authenticated;
 grant select, insert, update, delete on table public.frfc_channel_view_history to service_role;
 revoke truncate on table public.frfc_channel_view_history from anon, authenticated;
 

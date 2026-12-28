@@ -410,3 +410,14 @@ function jsonRes(body, status = 200) {
     text: async () => text,
   };
 }
+
+test('the served page reads every upload, and admins can save view history', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const og = read('netlify/functions/creator-og.js');
+  assert.ok(!/limit=(200|1000)/.test(og));
+  assert.match(og, /readAllRows\(\s*`\$\{supabaseUrl\}\/rest\/v1\/frfc_videos/);
+  assert.match(read('supabase/migrations/20261228110000_creator_page_history.sql'),
+    /grant insert on table public\.frfc_channel_view_history to authenticated;/);
+});

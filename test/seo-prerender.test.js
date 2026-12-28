@@ -21,17 +21,20 @@ test('manchester-united prerender uses the ranked hub title; Arsenal keeps the f
   const now = new Date();
   const title = seo.hubTitle('Man United', now);
   const meta = seo.hubMeta('Man United', 0, null, now);
-  assert.ok(title.length <= 60, title);
-  assert.ok(meta.length <= 155, meta);
+  assert.equal(title, 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC');
+  assert.equal(title.length, 60);
+  assert.match(meta, /Manchester United/);
+  assert.match(meta, /Man United/);
+  assert.ok(meta.length <= 155, meta.length + ' ' + meta);
   try {
     await withCwd(async () => {
       const united = await handler({ path: '/clubs/manchester-united' });
       assert.equal(united.statusCode, 200);
-      assert.match(united.body, new RegExp('<title>' + title.replace(/[|]/g, '\\|') + '</title>'));
-      assert.match(united.body, new RegExp('<meta name="description" content="' + meta + '">'));
-      assert.match(united.body, new RegExp('<meta property="og:title" content="' + title.replace(/[|]/g, '\\|') + '">'));
-      assert.match(united.body, new RegExp('<meta property="og:description" content="' + meta + '">'));
-      assert.match(united.body, new RegExp('<meta name="twitter:title" content="' + title.replace(/[|]/g, '\\|') + '">'));
+      assert.equal(united.body.includes('<title>' + title + '</title>'), true);
+      assert.equal(united.body.includes('<meta property="og:title" content="' + title + '">'), true);
+      assert.equal(united.body.includes('<meta name="twitter:title" content="' + title + '">'), true);
+      assert.equal(united.body.includes('<meta name="description" content="' + meta + '">'), true);
+      assert.equal(united.body.includes('<meta property="og:description" content="' + meta + '">'), true);
       assert.match(united.body, /<h1 class="page-hero-title">Best Man United Fan YouTubers<\/h1>/);
       assert.match(united.body, /"@type":"FAQPage"/);
       assert.match(united.body, /"@type":"SportsTeam"/);
@@ -824,7 +827,7 @@ test('a YouTube thumbnail cover is the og:image and is not claimed as 1200x630',
 });
 
 function assertThatsfootballRedirect(toml) {
-  const lines = toml.split(/\r?\n/);
+  const lines = toml.split(/\n/).map((line) => line.replace(/\r+$/g, ''));
   const statsFrom = lines.findIndex((line) => line.includes('from = "/creators/thatsfootball/stats"'));
   const statsSplat = lines.findIndex((line) => line.includes('from = "/creators/*/stats"'));
   const shane = lines.findIndex((line) => line.includes('from = "/creators/shane-gooner"'));
@@ -838,7 +841,7 @@ function assertThatsfootballRedirect(toml) {
 }
 
 test('netlify.toml 301s /creators/thatsfootball to overlap-daily above the creator rewrites', () => {
-  const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8');
+  const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8').replace(/\r\n/g, '\n');
   assertThatsfootballRedirect(toml);
   assertThatsfootballRedirect(toml.replace(/\n/g, '\r\n'));
 });

@@ -940,7 +940,7 @@ img.review-avatar{background:var(--bg-hover)}
 .rk-table-wrap{overflow-x:auto}
 .rk-scroll-fade{position:absolute;top:0;right:0;bottom:0;width:36px;pointer-events:none;background:linear-gradient(to right,transparent,var(--bg-card));opacity:0;transition:opacity .15s}
 .rk-scroll-fade.visible{opacity:1}
-.rk-row{display:grid;grid-template-columns:56px 48px minmax(160px,1fr) 118px repeat(5,92px) 16px;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border-soft);text-decoration:none;color:var(--text);transition:background .15s;min-width:1026px}
+.rk-row{display:grid;grid-template-columns:56px 48px minmax(160px,1fr) 118px repeat(5,92px) 16px;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border-soft);text-decoration:none;color:var(--text);transition:background .15s;min-width:986px}
 .rk-row:last-child{border-bottom:none}
 .rk-row:hover{background:var(--bg-hover)}
 .rk-rank{display:flex;align-items:center;justify-content:center;gap:4px;height:36px;border-radius:var(--radius-sm);font-size:var(--fs-md);font-weight:800;color:var(--text-muted);background:var(--bg-hover);letter-spacing:-.02em;padding:0 6px;font-variant-numeric:tabular-nums}
@@ -970,7 +970,7 @@ img.review-avatar{background:var(--bg-hover)}
 .rk-col--subs{font-size:var(--fs-md);font-weight:800;color:var(--navy)}
 .rk-header-row{cursor:default;padding-top:10px;padding-bottom:10px;position:sticky;top:0;background:var(--bg-card);z-index:1;border-bottom:2px solid var(--border)}
 .rk-header-row:hover{background:var(--bg-card)}
-.rk-header-cols{grid-column:span 6;display:grid;grid-template-columns:118px repeat(5,92px);gap:14px;align-items:center}
+.rk-header-cols{grid-column:span 6;display:grid;grid-template-columns:118px repeat(5,92px);gap:10px;align-items:center}
 .rk-sort-btn{background:none;border:none;padding:0;margin:0;font:inherit;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);text-align:right;cursor:pointer;transition:color .15s;white-space:nowrap;line-height:1.2}
 .rk-sort-btn:hover{color:var(--text)}
 .rk-sort-btn--active{color:var(--navy)}

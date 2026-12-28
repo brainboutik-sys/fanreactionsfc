@@ -90,8 +90,10 @@ describe('sync-background schedule', { concurrency: false }, () => {
     assert.match(src, /quota \+= 5/);
     assert.match(src, /quota \+= 3/);
     assert.match(src, /quota \+= 1/);
+    assert.match(src, /maxResults: YT_BATCH_SIZE/);
     assert.doesNotMatch(src, /is_verified\s*:/);
     assert.doesNotMatch(src, /verified_until\s*:/);
+    assert.doesNotMatch(src, /youtube.com\/feeds\/videos.xml/);
   });
 
   test('a public GET returns 403 and does not call YouTube or write a job run', async () => {
@@ -253,7 +255,9 @@ describe('sync-background schedule', { concurrency: false }, () => {
       const playlist = calls.find((c) => c.url.includes('/youtube/v3/playlistItems'));
       const videos = calls.find((c) => c.url.includes('/youtube/v3/videos'));
       assert.ok(channels && playlist && videos);
-      assert.equal(new URL(channels.url).searchParams.get('forHandle'), 'aftv');
+      assert.equal(new URL(channels.url).searchParams.get('id'), 'UC123');
+      assert.equal(new URL(channels.url).searchParams.get('forHandle'), null);
+      assert.equal(new URL(channels.url).searchParams.get('maxResults'), '50');
       assert.equal(new URL(channels.url).searchParams.get('part'), 'snippet,statistics,contentDetails');
       assert.equal(new URL(channels.url).searchParams.get('key'), 'yt-test-key');
       assert.equal(new URL(playlist.url).searchParams.get('playlistId'), 'UU123');
@@ -338,7 +342,7 @@ describe('sync-background schedule', { concurrency: false }, () => {
     });
   });
 
-  test('an empty forHandle falls back to channels.list by youtube_channel_id', async () => {
+  test('a stored id that is not returned falls back to forHandle, then the id fallback', async () => {
     const creators = [{
       id: 'lee',
       slug: 'leesstartv',
@@ -355,8 +359,8 @@ describe('sync-background schedule', { concurrency: false }, () => {
       if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
       if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse(creators);
       if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
-        if (url.searchParams.get('forHandle')) return jsonResponse({ items: [] });
-        if (url.searchParams.get('id') === 'UClee') return jsonResponse(channelPayload('UClee', 'UUlee'));
+        if (url.searchParams.get('forHandle') === 'leesstar-old') return jsonResponse(channelPayload('UClee', 'UUlee'));
+        if (url.searchParams.get('id')) return jsonResponse({ items: [] });
         return jsonResponse({ items: [] });
       }
       if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/playlistItems')) {
@@ -391,10 +395,10 @@ describe('sync-background schedule', { concurrency: false }, () => {
 
       const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
       assert.equal(channelCalls.length, 2);
-      assert.equal(new URL(channelCalls[0].url).searchParams.get('forHandle'), 'leesstar-old');
-      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), null);
-      assert.equal(new URL(channelCalls[1].url).searchParams.get('id'), 'UClee');
-      assert.equal(new URL(channelCalls[1].url).searchParams.get('forHandle'), null);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), 'UClee');
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('forHandle'), null);
+      assert.equal(new URL(channelCalls[1].url).searchParams.get('forHandle'), 'leesstar-old');
+      assert.equal(new URL(channelCalls[1].url).searchParams.get('id'), null);
       assert.equal(new URL(channelCalls[0].url).searchParams.get('part'), 'snippet,statistics,contentDetails');
       assert.equal(new URL(channelCalls[1].url).searchParams.get('part'), 'snippet,statistics,contentDetails');
       const ytCalls = calls.filter((c) => c.url.includes('googleapis.com/youtube/v3/'));
@@ -414,6 +418,65 @@ describe('sync-background schedule', { concurrency: false }, () => {
         failed_items: [],
         quota_units_official: 4,
       });
+    });
+  });
+
+  test('a stored id miss that also misses the handle still uses the id fallback', async () => {
+    const creators = [{
+      id: 'lee',
+      slug: 'leesstartv',
+      name: 'Leesstar',
+      channel_url: 'https://www.youtube.com/@leesstar-old',
+      youtube_channel_id: 'UClee',
+      avatar_url: null,
+      avatar_custom: false,
+    }];
+
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-idfb' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse(creators);
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        if (url.searchParams.get('forHandle')) return jsonResponse({ items: [] });
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+        if (ids.length === 1 && ids[0] === 'UClee' && !url.searchParams.get('maxResults')) {
+          return jsonResponse(channelPayload('UClee', 'UUlee'));
+        }
+        return jsonResponse({ items: [] });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/playlistItems')) {
+        return jsonResponse({
+          items: [
+            { snippet: { resourceId: { videoId: 'vid1' }, publishedAt: '2026-11-16T12:00:00Z', title: 'Reaction' } },
+          ],
+        });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/videos')) {
+        return jsonResponse({
+          items: [
+            { id: 'vid1', statistics: { viewCount: '100', likeCount: '4', commentCount: '1' }, snippet: { liveBroadcastContent: 'none' } },
+          ],
+        });
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_subscriber_history')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_video_metrics')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.includes('/frfc_videos')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_channel_view_history')) return jsonResponse([], true, 201);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 1);
+      assert.equal(body.fail, 0);
+      const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
+      assert.equal(channelCalls.length, 3);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), 'UClee');
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('maxResults'), '50');
+      assert.equal(new URL(channelCalls[1].url).searchParams.get('forHandle'), 'leesstar-old');
+      assert.equal(new URL(channelCalls[2].url).searchParams.get('id'), 'UClee');
+      assert.equal(new URL(channelCalls[2].url).searchParams.get('forHandle'), null);
     });
   });
 
@@ -534,9 +597,15 @@ describe('sync-background schedule', { concurrency: false }, () => {
       if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse(creators);
       if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
         const handle = url.searchParams.get('forHandle');
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
         if (handle === 'lawrenceold') return jsonResponse({ items: [] });
-        if (handle === 'tacticsold') return jsonResponse(channelPayload('UCtactics', null));
         if (handle === 'latvianold') return jsonResponse({ error: { message: long } }, false, 403);
+        if (ids.includes('UClatvian') && ids.length === 1) return jsonResponse({ error: { message: long } }, false, 403);
+        if (ids.includes('UCtactics') || ids.includes('UClatvian')) {
+          const items = [];
+          if (ids.includes('UCtactics')) items.push(channelPayload('UCtactics', null).items[0]);
+          return jsonResponse({ items });
+        }
         return jsonResponse({ error: 'unexpected channel ' + entry.url }, false, 500);
       }
       if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) {
@@ -553,12 +622,10 @@ describe('sync-background schedule', { concurrency: false }, () => {
       assert.equal(body.quota_units_official, 3);
 
       const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
-      assert.deepEqual(channelCalls.map((c) => new URL(c.url).searchParams.get('forHandle')), [
-        'lawrenceold',
-        'tacticsold',
-        'latvianold',
-      ]);
-      assert.ok(channelCalls.every((c) => new URL(c.url).searchParams.get('id') == null));
+      assert.equal(channelCalls.length, 3);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), 'UCtactics,UClatvian');
+      assert.equal(new URL(channelCalls[1].url).searchParams.get('forHandle'), 'lawrenceold');
+      assert.equal(new URL(channelCalls[2].url).searchParams.get('forHandle'), 'latvianold');
 
       const finish = calls.find((c) => c.method === 'PATCH' && c.url.includes('/frfc_job_runs'));
       assert.equal(finish.body.status, 'failed');
@@ -648,17 +715,19 @@ function channelPayload(id, uploads) {
   };
 }
 
-test('channel lookup plans a handle call, then an id call only when one is stored', () => {
+test('channel lookup plans a stored id call, then a handle call, then the id fallback', () => {
   const changed = {
     slug: 'leesstartv',
     channel_url: 'https://www.youtube.com/@leesstar-old',
     youtube_channel_id: 'UClee',
   };
   const first = sync.channelLookupStep(changed, null);
-  assert.deepEqual(first.call, { forHandle: 'leesstar-old' });
+  assert.deepEqual(first.call, { id: 'UClee' });
   const second = sync.channelLookupStep(changed, first.seen);
-  assert.deepEqual(second.call, { id: 'UClee' });
-  const exhausted = sync.channelLookupStep(changed, second.seen);
+  assert.deepEqual(second.call, { forHandle: 'leesstar-old' });
+  const third = sync.channelLookupStep(changed, second.seen);
+  assert.deepEqual(third.call, { id: 'UClee' });
+  const exhausted = sync.channelLookupStep(changed, third.seen);
   assert.equal(exhausted.call, undefined);
   assert.equal(exhausted.reason, 'channel_not_found_by_handle_or_id');
 
@@ -706,4 +775,232 @@ test('the job-run details migration is additive and has a rollback', () => {
   const schema = fs.readFileSync(path.join(ROOT, 'docs/schema.md'), 'utf8');
   assert.match(schema, /20261130082800_add_frfc_job_runs_details\.sql/);
   assert.match(schema, /20261130082800_add_frfc_job_runs_details\.rollback\.sql/);
+});
+
+test('chunkList splits at 50', () => {
+  assert.equal(sync.YT_BATCH_SIZE, 50);
+  const ids = Array.from({ length: 51 }, (_, i) => 'id' + i);
+  const batches = sync.chunkList(ids, sync.YT_BATCH_SIZE);
+  assert.equal(batches.length, 2);
+  assert.equal(batches[0].length, 50);
+  assert.equal(batches[1].length, 1);
+  assert.deepEqual(sync.chunkList([], 50), []);
+});
+
+function creatorRow(i, extra = {}) {
+  return {
+    id: 'c' + i,
+    slug: 'creator-' + i,
+    name: 'Creator ' + i,
+    channel_url: extra.channel_url || ('https://www.youtube.com/@creator' + i),
+    youtube_channel_id: extra.youtube_channel_id === undefined ? ('UC' + i) : extra.youtube_channel_id,
+    avatar_url: null,
+    avatar_custom: false,
+  };
+}
+
+function channelItem(id, uploads) {
+  return channelPayload(id, uploads).items[0];
+}
+
+describe('sync-background youtube batching', { concurrency: false }, () => {
+  test('channels.list and videos.list split at 50 ids', async () => {
+    const creators = Array.from({ length: 51 }, (_, i) => creatorRow(i));
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-batch' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse(creators);
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        if (url.searchParams.get('forHandle')) return jsonResponse({ error: 'forHandle should not run when every row has a stored id' }, false, 500);
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+        assert.ok(ids.length <= 50, 'channel batch larger than 50');
+        return jsonResponse({ items: ids.map((id) => channelItem(id, 'UU' + id)) });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/playlistItems')) {
+        const playlistId = url.searchParams.get('playlistId');
+        const n = playlistId.replace('UUUC', '');
+        return jsonResponse({
+          items: [{ snippet: { resourceId: { videoId: 'vid' + n }, publishedAt: '2026-11-16T12:00:00Z', title: 'Reaction' } }],
+        });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/videos')) {
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+        assert.ok(ids.length <= 50, 'video batch larger than 50');
+        return jsonResponse({
+          items: ids.map((id) => ({
+            id,
+            statistics: { viewCount: '9', likeCount: '1', commentCount: '0' },
+            snippet: { liveBroadcastContent: 'none' },
+          })),
+        });
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_subscriber_history')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_video_metrics')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.includes('/frfc_videos')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_channel_view_history')) return jsonResponse([], true, 201);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 51);
+      assert.equal(body.fail, 0);
+      const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
+      assert.equal(channelCalls.length, 2);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id').split(',').length, 50);
+      assert.equal(new URL(channelCalls[1].url).searchParams.get('id').split(',').length, 1);
+      assert.ok(channelCalls.every((c) => new URL(c.url).searchParams.get('forHandle') == null));
+      const videoCalls = calls.filter((c) => c.url.includes('/youtube/v3/videos'));
+      assert.equal(videoCalls.length, 2);
+      assert.equal(new URL(videoCalls[0].url).searchParams.get('id').split(',').length, 50);
+      assert.equal(new URL(videoCalls[1].url).searchParams.get('id').split(',').length, 1);
+      assert.equal(body.quota_units_official, 2 + 51 + 2);
+    });
+  });
+
+  test('a row with no stored id is looked up by handle', async () => {
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-handle' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) {
+        return jsonResponse([creatorRow(1, { youtube_channel_id: null, channel_url: 'https://www.youtube.com/@handleonly' })]);
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        if (url.searchParams.get('id')) return jsonResponse({ error: 'id lookup should not run without a stored id' }, false, 500);
+        if (url.searchParams.get('forHandle') === 'handleonly') return jsonResponse(channelPayload('UChandle', null));
+        return jsonResponse({ items: [] });
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 1);
+      const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
+      assert.equal(channelCalls.length, 1);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('forHandle'), 'handleonly');
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), null);
+    });
+  });
+
+  test('a percent-encoded handle does not cause an extra lookup when a channel id is stored', async () => {
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-enc' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) {
+        return jsonResponse([creatorRow(1, {
+          youtube_channel_id: 'UCencoded',
+          channel_url: 'https://www.youtube.com/@fc-k%C3%B6ln-forever',
+        })]);
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        if (url.searchParams.get('forHandle')) return jsonResponse({ error: 'encoded handle should not be looked up' }, false, 500);
+        if ((url.searchParams.get('id') || '').split(',').includes('UCencoded')) {
+          return jsonResponse(channelPayload('UCencoded', null));
+        }
+        return jsonResponse({ items: [] });
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 1);
+      assert.equal(body.quota_units_official, 1);
+      const channelCalls = calls.filter((c) => c.url.includes('/youtube/v3/channels'));
+      assert.equal(channelCalls.length, 1);
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('id'), 'UCencoded');
+      assert.equal(new URL(channelCalls[0].url).searchParams.get('forHandle'), null);
+    });
+  });
+
+  test('a failed video batch does not silently drop a creator stats', async () => {
+    const creators = [creatorRow(1), creatorRow(2)];
+    let videoCalls = 0;
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-vidfail' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse(creators);
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+        return jsonResponse({ items: ids.map((id) => channelItem(id, 'UU' + id)) });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/playlistItems')) {
+        const playlistId = url.searchParams.get('playlistId');
+        const n = playlistId.replace('UUUC', '');
+        return jsonResponse({
+          items: [{ snippet: { resourceId: { videoId: 'vid' + n }, publishedAt: '2026-11-16T12:00:00Z', title: 'Reaction ' + n } }],
+        });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/videos')) {
+        videoCalls += 1;
+        const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+        if (ids.length > 1) return jsonResponse({ error: { message: 'batch failed' } }, false, 500);
+        return jsonResponse({
+          items: ids.map((id) => ({
+            id,
+            statistics: { viewCount: id === 'vid1' ? '111' : '222', likeCount: '1', commentCount: '0' },
+            snippet: { liveBroadcastContent: 'none' },
+          })),
+        });
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_subscriber_history')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_video_metrics')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.includes('/frfc_videos')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_channel_view_history')) return jsonResponse([], true, 201);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 2);
+      assert.equal(body.fail, 0);
+      assert.ok(videoCalls >= 3, 'failed batch should retry or fall back per id');
+      const patches = calls.filter((c) => c.method === 'PATCH' && c.url.includes('/frfc_streamers?'));
+      assert.equal(patches.length, 2);
+      const views = patches.map((p) => p.body.latest_video_views).sort((a, b) => a - b);
+      assert.deepEqual(views, [111, 222]);
+      const metrics = calls.find((c) => c.method === 'POST' && c.url.includes('/frfc_video_metrics'));
+      assert.equal(metrics.body.length, 2);
+    });
+  });
+
+  test('a video batch that still fails after fallback is recorded, not treated as success', async () => {
+    await withFetch((entry) => {
+      const url = new URL(entry.url);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([{ id: 'job-vidgone' }]);
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_job_runs')) return jsonResponse([], true, 204);
+      if (entry.method === 'GET' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([creatorRow(1)]);
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/channels')) {
+        return jsonResponse(channelPayload('UC1', 'UUUC1'));
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/playlistItems')) {
+        return jsonResponse({
+          items: [{ snippet: { resourceId: { videoId: 'vid1' }, publishedAt: '2026-11-16T12:00:00Z', title: 'Reaction' } }],
+        });
+      }
+      if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/videos')) {
+        return jsonResponse({ error: { message: 'videos unavailable' } }, false, 500);
+      }
+      if (entry.method === 'PATCH' && url.pathname.endsWith('/frfc_streamers')) return jsonResponse([], true, 204);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_subscriber_history')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.includes('/frfc_videos')) return jsonResponse([], true, 201);
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_channel_view_history')) return jsonResponse([], true, 201);
+      return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
+    }, async (calls) => {
+      const res = await sync.handler(scheduledEvent());
+      const body = JSON.parse(res.body);
+      assert.equal(body.ok, 0);
+      assert.equal(body.fail, 1);
+      const finish = calls.find((c) => c.method === 'PATCH' && c.url.includes('/frfc_job_runs'));
+      assert.deepEqual(finish.body.details.failed_items, [{ slug: 'creator-1', reason: 'video_details_failed' }]);
+      const patch = calls.find((c) => c.method === 'PATCH' && c.url.includes('/frfc_streamers?'));
+      assert.equal(patch.body.subscriber_count, 1000);
+      assert.equal(Object.hasOwn(patch.body, 'latest_video_views'), false);
+    });
+  });
 });

@@ -777,6 +777,7 @@ test('the sync cron stays 07:00 and 15:00 UTC', () => {
   assert.equal(sync.config.schedule, '0 7,15 * * *');
   assert.match(fixtureSrc, /exports\.config = \{ schedule: '30 4 \* \* \*' \};/);
   assert.equal(syncSrc.match(/ytFetch\(ytKey,\s*'playlistItems'/g).length, 1);
-  assert.equal(syncSrc.match(/ytFetch\(ytKey,\s*'videos'/g).length, 1);
-  assert.equal(syncSrc.match(/ytFetch\(ytKey,\s*'channels'/g).length, 1);
+  assert.ok(syncSrc.match(/ytFetch\(ytKey,\s*'videos'/g).length >= 1);
+  assert.ok(syncSrc.match(/ytFetch\(ytKey,\s*'channels'/g).length >= 1);
+  assert.doesNotMatch(syncSrc, /youtube.com\/feeds\/videos.xml/);
 });

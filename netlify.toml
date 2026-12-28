@@ -247,6 +247,29 @@ schedule = "0 8 * * 1"
   to = "/discover"
   status = 301
 
+# ASCII Koln URLs must not become a second empty hub. The stored club key
+# is "1. FC Köln", whose slugify form is /clubs/1-fc-k-ln.
+[[redirects]]
+  from = "/clubs/1-fc-koln"
+  to = "/clubs/1-fc-k-ln"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/clubs/1-fc-koln/"
+  to = "/clubs/1-fc-k-ln"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/clubs/1-fc-koln/videos"
+  to = "/clubs/1-fc-k-ln/videos"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/clubs/1-fc-koln/videos/"
+  to = "/clubs/1-fc-k-ln/videos"
+  status = 301
+  force = true
+
 # Per-club SSR — hyphenated slugs, 301s from spaced/cased URLs, ItemList +
 # SportsTeam schema. Unknown clubs are HTTP 404.
 [[redirects]]

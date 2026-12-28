@@ -142,7 +142,7 @@ const TEAM_NAME_MAP = {
   'VfB Stuttgart': 'Stuttgart',
   'Holstein Kiel': 'Holstein Kiel',
   'FC St. Pauli 1910': 'St. Pauli',
-  '1. FC Köln': '1. FC Koln',
+  '1. FC Köln': '1. FC Köln',
   'Hamburger SV': 'Hamburger SV',
   'FC Schalke 04': 'Schalke 04',
   // ── Ligue 1 ──

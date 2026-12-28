@@ -27,7 +27,7 @@ test('missing TEAM_COLORS entries now use the clubs real colours', () => {
 
 test('Koln, Hamburg and Schalke are listed wherever the club config expects a club', () => {
   const { TEAM_CRESTS, TEAM_TO_LEAGUE, TEAM_COLORS } = loadTeams();
-  const added = ['1. FC Koln', 'Hamburger SV', 'Schalke 04'];
+  const added = ['1. FC Köln', 'Hamburger SV', 'Schalke 04'];
   for (const name of added) {
     assert.equal(TEAM_TO_LEAGUE[name], 'Bundesliga', name);
     assert.ok(TEAM_COLORS[name], name + ' colours');
@@ -39,19 +39,28 @@ test('Koln, Hamburg and Schalke are listed wherever the club config expects a cl
       assert.equal(fs.existsSync(path.join(ROOT, TEAM_CRESTS[name].replace(/^\//, ''))), true);
     }
   }
-  assert.equal(clubs.clubSlug('1. FC Koln'), '1-fc-koln');
+  assert.equal(clubs.CLUB_DISPLAY_NAMES.includes('1. FC Koln'), false);
+  assert.equal(TEAM_TO_LEAGUE['1. FC Koln'], undefined);
+  assert.equal(clubs.clubSlug('1. FC Köln'), '1-fc-k-ln');
+  assert.equal(clubs.clubPath('1. FC Köln'), '/clubs/1-fc-k-ln');
   assert.equal(clubs.clubSlug('Hamburger SV'), 'hamburger-sv');
   assert.equal(clubs.clubSlug('Schalke 04'), 'schalke-04');
-  assert.equal(clubs.resolveClub('koln'), '1. FC Koln');
+  assert.equal(clubs.resolveClub('1-fc-k-ln'), '1. FC Köln');
+  assert.equal(clubs.resolveClub('1-fc-koln'), '1. FC Köln');
+  assert.equal(clubs.resolveClub('koln'), '1. FC Köln');
+  assert.equal(clubs.resolveClub('cologne'), '1. FC Köln');
+  assert.equal(clubs.resolveClub('fc-koln'), '1. FC Köln');
   assert.equal(clubs.resolveClub('schalke'), 'Schalke 04');
   assert.equal(clubs.resolveClub('hsv'), 'Hamburger SV');
 
   const submit = fs.readFileSync(path.join(ROOT, 'netlify/functions/submit.js'), 'utf8');
   const seo = fs.readFileSync(path.join(ROOT, 'js/lib/seo-copy.js'), 'utf8');
+  const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
   for (const name of added) {
     assert.match(submit, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(seo, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
+  assert.match(toml, /from = "\/clubs\/1-fc-koln"\s+to = "\/clubs\/1-fc-k-ln"\s+status = 301/);
 });
 
 test('rankings and Manchester United hub titles stay frozen', () => {

@@ -460,37 +460,45 @@ test('verified HTML includes peer rank and a locked channel does not', async () 
 });
 
 test('the migration matches the club maps and keeps clicks behind claimed_by', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261123084428_creator_peer_rank.sql'), 'utf8');
+  const original = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261123084428_creator_peer_rank.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261228120000_update_club_identity_maps.sql'), 'utf8');
+  const rollback = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261228120000_update_club_identity_maps.rollback.sql'), 'utf8');
   const overrides = JSON.parse(between(sql, 'peer-rank-overrides'));
   const aliases = JSON.parse(between(sql, 'peer-rank-aliases'));
   const names = JSON.parse(between(sql, 'peer-rank-names'));
   assert.deepEqual(overrides, clubs.CLUB_SLUG_OVERRIDES);
   assert.deepEqual(aliases, clubs.CLUB_SLUG_ALIASES);
   assert.deepEqual(names, clubs.CLUB_DISPLAY_NAMES);
+  assert.equal(JSON.parse(between(original, 'peer-rank-names')).includes('1. FC Köln'), false);
+  assert.equal(JSON.parse(between(original, 'peer-rank-names')).includes('Hamburger SV'), false);
+  assert.deepEqual(JSON.parse(between(rollback, 'peer-rank-names')), JSON.parse(between(original, 'peer-rank-names')));
+  assert.deepEqual(JSON.parse(between(rollback, 'peer-rank-aliases')), JSON.parse(between(original, 'peer-rank-aliases')));
+  assert.match(sql, /Not applied by the app or by CI/);
+  assert.match(rollback, /create or replace function public\.frfc_club_identity/);
 
-  assert.match(sql, /security invoker/);
-  assert.match(sql, /interval '30 days'/);
-  assert.match(sql, /interval '7 days'/);
-  assert.match(sql, /interval '5 days'/);
-  assert.match(sql, /interval '10 days'/);
-  assert.match(sql, /percentile_cont\(0\.5\)/);
-  assert.match(sql, /distinct on \(m\.creator_id, m\.video_id\)/);
-  assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /subscriber_count_prev|rank_snapshot_at/);
+  assert.match(original, /security invoker/);
+  assert.match(original, /interval '30 days'/);
+  assert.match(original, /interval '7 days'/);
+  assert.match(original, /interval '5 days'/);
+  assert.match(original, /interval '10 days'/);
+  assert.match(original, /percentile_cont\(0\.5\)/);
+  assert.match(original, /distinct on \(m\.creator_id, m\.video_id\)/);
+  assert.doesNotMatch(original.replace(/--[^\n]*/g, ''), /subscriber_count_prev|rank_snapshot_at/);
 
-  const ownerAt = sql.indexOf('function public.frfc_owner_referral_clicks');
-  const owner = sql.slice(ownerAt);
+  const ownerAt = original.indexOf('function public.frfc_owner_referral_clicks');
+  const owner = original.slice(ownerAt);
   assert.match(owner, /security definer/);
   assert.match(owner, /claimed_by = auth\.uid\(\)/);
   assert.match(owner, /not the channel owner/);
   assert.match(owner, /'channel'::text/);
   assert.match(owner, /'live'::text/);
   assert.doesNotMatch(owner, /'poll'/);
-  assert.match(sql, /revoke all on function public\.frfc_owner_referral_clicks\(uuid\) from public, anon, authenticated, service_role/);
-  assert.match(sql, /grant execute on function public\.frfc_owner_referral_clicks\(uuid\) to authenticated/);
-  assert.doesNotMatch(sql, /grant execute on function public\.frfc_owner_referral_clicks\(uuid\) to anon/);
-  assert.match(sql, /grant execute on function public\.frfc_creator_peer_rank\(uuid\) to anon, authenticated, service_role/);
-  assert.match(sql, /Not applied by the app or by CI/);
-  assert.match(sql, /frfc_link_clicks_creator_id_created_idx/);
+  assert.match(original, /revoke all on function public\.frfc_owner_referral_clicks\(uuid\) from public, anon, authenticated, service_role/);
+  assert.match(original, /grant execute on function public\.frfc_owner_referral_clicks\(uuid\) to authenticated/);
+  assert.doesNotMatch(original, /grant execute on function public\.frfc_owner_referral_clicks\(uuid\) to anon/);
+  assert.match(original, /grant execute on function public\.frfc_creator_peer_rank\(uuid\) to anon, authenticated, service_role/);
+  assert.match(original, /Not applied by the app or by CI/);
+  assert.match(original, /frfc_link_clicks_creator_id_created_idx/);
 
   const fn = fs.readFileSync(path.join(__dirname, '..', 'netlify/functions/creator-stats.js'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')

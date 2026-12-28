@@ -208,7 +208,6 @@ function emptyCreatorExtras() {
   return {
     subChange30: null,
     peerHtml: '',
-    subGraphHtml: '',
     viewsGraphHtml: '',
     trackedHtml: '',
     battleHtml: '',
@@ -248,16 +247,15 @@ async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
   await Promise.all([
     (async () => {
       try {
-        const historySince = new Date(now - page.SUB_LONG_DAYS * page.DAY_MS).toISOString();
+        const historySince = new Date(now - page.SUB_SHORT_DAYS * page.DAY_MS).toISOString();
         const history = await readRows(
           `${supabaseUrl}/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.${encodeURIComponent(id)}&recorded_at=gte.${encodeURIComponent(historySince)}&order=recorded_at.asc`,
           headers
         );
         if (history.ok) {
           extras.subChange30 = page.seriesChange(page.filterSince(page.parseHistory(history.rows, 'subscriber_count'), now, page.SUB_SHORT_DAYS));
-          extras.subGraphHtml = page.subscriberGraphHtml(history.rows, { now, esc });
         }
-      } catch (e) { /* graph stays hidden */ }
+      } catch (e) { /* the 30-day figure stays blank */ }
     })(),
     (async () => {
       try {
@@ -555,7 +553,6 @@ exports.handler = async (event) => {
     <div class="container cp-body">
       <div class="cp-main">
         ${extras.peerHtml}
-        ${extras.subGraphHtml}
         ${extras.viewsGraphHtml}
         ${extras.trackedHtml}
         ${extras.battleHtml}

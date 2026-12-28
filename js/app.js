@@ -13,7 +13,7 @@
      js/lib/club-live-banner.js → clubLiveBannerHtml(); CLUB_LIVE_BANNER_ENABLED
      js/lib/article-poll.js → articlePollSectionHtml(); ARTICLE_POLL_ENABLED
      js/lib/peer-rank.js → buildPeerRank(), peerRankSectionHtml(); referral clicks stay on the owner RPC
-     js/lib/creator-page.js → subscriber graph, tracked uploads, battle record, matchday share, claim prompt
+     js/lib/creator-page.js → 30-day change, tracked uploads, battle record, matchday share, claim prompt
      js/app.js         → THIS FILE: the globals + helpers everything else uses
      js/community.js   → Feature Requests module (calls app.js core at runtime)
      js/generator.js   → window.Gen (description generator)
@@ -2278,7 +2278,6 @@ async function renderProfile(slug) {
     <div class="container cp-body">
       <div class="cp-main">
         <div id="creator-peer-rank-mount"></div>
-        <div id="creator-sub-graph-mount"></div>
         <div id="creator-views-graph-mount"></div>
         <div id="creator-tracked-videos-mount"></div>
         <div id="creator-battle-record-mount"></div>
@@ -2403,7 +2402,7 @@ async function hydrateCreatorProfileExtras(c, slug) {
     const history = await fetchRowsPaged(
       SUPABASE_URL + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
         + encodeURIComponent(c.id) + '&recorded_at=gte.'
-        + encodeURIComponent(new Date(now - 90 * 86400000).toISOString())
+        + encodeURIComponent(new Date(now - 30 * 86400000).toISOString())
         + '&order=recorded_at.asc'
     );
     if (!stillHere()) return;
@@ -2415,17 +2414,7 @@ async function hydrateCreatorProfileExtras(c, slug) {
       growthEl.className = 'cp-stat-growth ' + (change >= 0 ? 'up' : 'down');
       growthEl.textContent = formatSignedCount(change) + ' in 30 days';
     }
-    const graphMount = document.getElementById('creator-sub-graph-mount');
-    if (graphMount && typeof subscriberGraphHtml === 'function') {
-      const paint = (days) => {
-        graphMount.innerHTML = subscriberGraphHtml(history, { now: now, esc: escHtml, rangeDays: days });
-        graphMount.querySelectorAll('[data-sub-range]').forEach((btn) => {
-          btn.addEventListener('click', () => paint(Number(btn.getAttribute('data-sub-range')) || 30));
-        });
-      };
-      paint(30);
-    }
-  } catch (e) { /* graph stays empty */ }
+  } catch (e) { /* the 30-day figure stays blank */ }
 
   try {
     const model = await loadPeerRankModel(c);

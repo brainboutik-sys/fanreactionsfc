@@ -27,25 +27,6 @@ test('30-day subscriber change uses the first and last snapshot in the window', 
   const change = page.seriesChange(page.filterSince(page.parseHistory(rows, 'subscriber_count'), NOW, 30));
   assert.equal(change, 100);
   assert.equal(page.subscriberChangeLabel(change), '+100 in 30 days');
-  const html = page.subscriberGraphHtml(rows, { now: NOW, rangeDays: 30 });
-  assert.match(html, /id="creator-sub-graph"/);
-  assert.match(html, /\+100/);
-  assert.match(html, /sub-sparkline/);
-  assert.match(html, /YouTube rounds public subscriber counts/);
-  assert.doesNotMatch(html, /data-sub-range="90"/);
-});
-
-test('a longer subscriber range appears only when the history is usable', () => {
-  const short = [historyPoint(10, 100), historyPoint(0, 120)];
-  assert.equal(page.longerSubscriberRangeUsable(short, NOW), false);
-
-  const long = [];
-  for (let d = 80; d >= 0; d -= 5) long.push(historyPoint(d, 1000 + (80 - d)));
-  assert.equal(page.longerSubscriberRangeUsable(long, NOW), true);
-  const html = page.subscriberGraphHtml(long, { now: NOW, rangeDays: 30 });
-  assert.match(html, /data-sub-range="90"/);
-  const longer = page.subscriberGraphHtml(long, { now: NOW, rangeDays: 90 });
-  assert.match(longer, /last 90 days/);
 });
 
 test('the channel views graph stays hidden until two snapshots exist', () => {
@@ -233,7 +214,7 @@ test('creator prerender puts the 30-day change in HTML and hides owner clicks', 
     const res = await handler({ path: '/creators/harry-mansell' });
     assert.equal(res.statusCode, 200);
     assert.match(res.body, /\+1\.0K in 30 days|\+1000 in 30 days|\+1,000 in 30 days/);
-    assert.match(res.body, /id="creator-sub-graph"/);
+    assert.doesNotMatch(res.body, /id="creator-sub-graph"/);
     assert.match(res.body, /id="creator-peer-rank"/);
     assert.match(res.body, /2 of 6/);
     assert.match(res.body, /Overall rank/);

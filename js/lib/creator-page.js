@@ -3,7 +3,7 @@
    Loaded before app.js. creator-og.js requires this file.
 
    Public blocks for every creator page:
-     * subscriber graph and 30-day change from frfc_subscriber_history
+     * 30-day subscriber change from frfc_subscriber_history
      * club rank / views per video / week-on-week (js/lib/peer-rank.js)
      * most viewed, liked, and commented among tracked recent uploads
      * battle wins, losses, and win rate when a record exists
@@ -17,12 +17,9 @@
 (function () {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUB_SHORT_DAYS = 30;
-const SUB_LONG_DAYS = 90;
 const VIEW_GRAPH_DAYS = 28;
 const MATCHDAY_BEFORE_MS = 6 * 60 * 60 * 1000;
 const MATCHDAY_AFTER_MS = 36 * 60 * 60 * 1000;
-const LONGER_MIN_SPAN_DAYS = 35;
-const LONGER_MIN_POINTS = 8;
 
 function clockMs(now) {
   if (typeof now === 'number') return now;
@@ -92,17 +89,6 @@ function seriesChange(points) {
   return points[points.length - 1].value - points[0].value;
 }
 
-function spanDays(points) {
-  if (!points || points.length < 2) return 0;
-  return (points[points.length - 1].t - points[0].t) / DAY_MS;
-}
-
-function longerSubscriberRangeUsable(rows, now) {
-  const all = parseHistory(rows, 'subscriber_count');
-  const long = filterSince(all, now, SUB_LONG_DAYS);
-  return long.length >= LONGER_MIN_POINTS && spanDays(long) >= LONGER_MIN_SPAN_DAYS;
-}
-
 function sparklineSvg(points, width, height) {
   const series = Array.isArray(points) ? points : [];
   if (series.length < 2) return '';
@@ -134,40 +120,6 @@ function sparklineSvg(points, width, height) {
 function subscriberChangeLabel(change) {
   if (change == null) return '';
   return formatSignedCount(change) + ' in 30 days';
-}
-
-function subscriberGraphHtml(rows, options) {
-  const opts = options || {};
-  const esc = typeof opts.esc === 'function' ? opts.esc : defaultEsc;
-  const now = clockMs(opts.now);
-  const rangeDays = opts.rangeDays === SUB_LONG_DAYS ? SUB_LONG_DAYS : SUB_SHORT_DAYS;
-  const all = parseHistory(rows, 'subscriber_count');
-  const windowed = filterSince(all, now, rangeDays);
-  const change30 = seriesChange(filterSince(all, now, SUB_SHORT_DAYS));
-  const longer = longerSubscriberRangeUsable(rows, now);
-  if (windowed.length < 2) {
-    return '<section class="cp-section-card" id="creator-sub-graph" aria-label="Subscriber history">'
-      + '<div class="cp-section-head"><span class="cp-section-label">Subscribers</span></div>'
-      + '<p class="cp-graph-empty">Not enough subscriber history to draw a graph yet.</p>'
-      + '</section>';
-  }
-  const change = seriesChange(windowed);
-  const rangeLabel = rangeDays === SUB_LONG_DAYS ? 'last ' + SUB_LONG_DAYS + ' days' : 'last 30 days';
-  const toggle = longer
-    ? '<div class="cp-graph-ranges">'
-      + '<button type="button" class="cp-graph-range' + (rangeDays === 30 ? ' active' : '') + '" data-sub-range="30">30 days</button>'
-      + '<button type="button" class="cp-graph-range' + (rangeDays === SUB_LONG_DAYS ? ' active' : '') + '" data-sub-range="90">90 days</button>'
-      + '</div>'
-    : '';
-  return '<section class="cp-section-card" id="creator-sub-graph" aria-label="Subscriber history">'
-    + '<div class="cp-section-head"><span class="cp-section-label">Subscribers · ' + esc(rangeLabel) + '</span>'
-    + toggle + '</div>'
-    + '<div class="cp-graph-body">'
-    + '<div class="cp-graph-change' + (change >= 0 ? ' up' : ' down') + '">' + esc(formatSignedCount(change)) + '</div>'
-    + sparklineSvg(windowed, 320, 72)
-    + '<p class="cp-graph-note">YouTube rounds public subscriber counts, so the line can stay flat for days.'
-    + (change30 != null && rangeDays !== 30 ? ' Last 30 days: ' + esc(formatSignedCount(change30)) + '.' : '')
-    + '</p></div></section>';
 }
 
 function channelViewsGraphHtml(rows, options) {
@@ -422,17 +374,14 @@ function titleMapFromSources(creator, videoRows) {
 const api = {
   DAY_MS,
   SUB_SHORT_DAYS,
-  SUB_LONG_DAYS,
   VIEW_GRAPH_DAYS,
   MATCHDAY_BEFORE_MS,
   MATCHDAY_AFTER_MS,
   parseHistory,
   filterSince,
   seriesChange,
-  longerSubscriberRangeUsable,
   sparklineSvg,
   subscriberChangeLabel,
-  subscriberGraphHtml,
   channelViewsGraphHtml,
   latestSnapshots,
   trackedHighlights,

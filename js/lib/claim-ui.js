@@ -15,7 +15,7 @@ function renderClaimModalHtml(opts) {
   const name = claimEsc(options.creatorName || 'this channel');
   const close = '<button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>';
   const intro = `<h2>Claim this channel</h2>
-    <p class="modal-sub">Verify you run <strong>${name}</strong> to manage a short bio and your social links on this profile.</p>`;
+    <p class="modal-sub">Verify you run <strong>${name}</strong> to add a short description, manage social links, and see private click counts from FanReactionsFC to your channel.</p>`;
 
   if (options.state !== 'ready') {
     return `${close}

@@ -157,6 +157,7 @@ exports.handler = async (event) => {
   const failedItems = [];
   const videoMetricRows = [];
   const videoPublishRows = [];
+  const viewHistoryRows = [];
 
   function recordFail(creator, reason) {
     failCount += 1;
@@ -253,6 +254,7 @@ exports.handler = async (event) => {
             // Upload time is already on these playlist items (snippet.publishedAt).
             // Kept off frfc_video_metrics, which is one stats row per sync.
             videoPublishRows.push(...publishRowsFromVids(c.id, vids));
+            // Titles come from the same playlist items. No extra YouTube call.
 
             // 3. Batch-fetch details for all up-to-5 recent videos — same
             // cost as a single-ID request, and lets us detect upcoming
@@ -360,6 +362,12 @@ exports.handler = async (event) => {
         });
       }
 
+      // 7. Channel total views. channels.list already returned viewCount.
+      // A missing table (migration not applied) is ignored.
+      if (update.total_view_count > 0) {
+        viewHistoryRows.push({ creator_id: c.id, view_count: update.total_view_count });
+      }
+
       okCount++;
     } catch (e) {
       recordFail(c, exceptionReason(e));
@@ -395,6 +403,16 @@ exports.handler = async (event) => {
     } catch (e) { /* publish times never fail the creator sync */ }
   }
 
+  let viewHistoryRecorded = 0;
+  let viewHistoryMigrationRequired = false;
+  if (viewHistoryRows.length) {
+    try {
+      const viewResult = await insertChannelViewHistory(supabaseUrl, sbKey, viewHistoryRows);
+      viewHistoryRecorded = viewResult.recorded;
+      viewHistoryMigrationRequired = !!viewResult.migration_required;
+    } catch (e) { /* view history never fails the creator sync */ }
+  }
+
   await finishJobRun(supabaseUrl, sbKey, jobRunId, {
     status: failCount === 0 ? 'success' : (okCount > 0 ? 'partial' : 'failed'),
     items_processed: okCount,
@@ -415,6 +433,8 @@ exports.handler = async (event) => {
     videoMetricsRecorded: videoMetricRows.length,
     videosRecorded,
     videosMigrationRequired,
+    viewHistoryRecorded,
+    viewHistoryMigrationRequired,
     ...(videosError ? { videosError } : {}),
   });
 };
@@ -427,11 +447,14 @@ function publishRowsFromVids(creatorId, vids) {
     const ms = Date.parse(v.publishedAt);
     if (!Number.isFinite(ms)) continue;
     seen.add(v.videoId);
-    rows.push({
+    const row = {
       video_id: v.videoId,
       creator_id: creatorId,
       published_at: new Date(ms).toISOString(),
-    });
+    };
+    const title = String(v.title || '').replace(/\s+/g, ' ').trim();
+    if (title) row.title = title;
+    rows.push(row);
   }
   return rows;
 }
@@ -449,17 +472,51 @@ function isSchemaMissing(status, body) {
 
 async function upsertVideoPublishTimes(supabaseUrl, sbKey, rows) {
   const stamped = rows.map(row => ({ ...row, updated_at: new Date().toISOString() }));
+  const headers = {
+    apikey: sbKey,
+    Authorization: `Bearer ${sbKey}`,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates,return=minimal',
+  };
   const res = await fetch(`${supabaseUrl}/rest/v1/frfc_videos?on_conflict=video_id`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(stamped),
+  });
+  if (res.ok) return { recorded: stamped.length };
+  const body = await res.text();
+  if (isSchemaMissing(res.status, body) && /title/i.test(body)) {
+    const withoutTitle = stamped.map(row => {
+      const copy = { ...row };
+      delete copy.title;
+      return copy;
+    });
+    const retry = await fetch(`${supabaseUrl}/rest/v1/frfc_videos?on_conflict=video_id`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(withoutTitle),
+    });
+    if (retry.ok) return { recorded: withoutTitle.length };
+    const retryBody = await retry.text();
+    if (isSchemaMissing(retry.status, retryBody)) return { recorded: 0, migration_required: true };
+    return { recorded: 0, error: retryBody.slice(0, 300) };
+  }
+  if (isSchemaMissing(res.status, body)) return { recorded: 0, migration_required: true };
+  return { recorded: 0, error: body.slice(0, 300) };
+}
+
+async function insertChannelViewHistory(supabaseUrl, sbKey, rows) {
+  const res = await fetch(`${supabaseUrl}/rest/v1/frfc_channel_view_history`, {
     method: 'POST',
     headers: {
       apikey: sbKey,
       Authorization: `Bearer ${sbKey}`,
       'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
+      Prefer: 'return=minimal',
     },
-    body: JSON.stringify(stamped),
+    body: JSON.stringify(rows),
   });
-  if (res.ok) return { recorded: stamped.length };
+  if (res.ok) return { recorded: rows.length };
   const body = await res.text();
   if (isSchemaMissing(res.status, body)) return { recorded: 0, migration_required: true };
   return { recorded: 0, error: body.slice(0, 300) };
@@ -468,6 +525,7 @@ async function upsertVideoPublishTimes(supabaseUrl, sbKey, rows) {
 exports.publishRowsFromVids = publishRowsFromVids;
 exports.dedupeVideoRows = dedupeVideoRows;
 exports.isSchemaMissing = isSchemaMissing;
+exports.insertChannelViewHistory = insertChannelViewHistory;
 
 // ── Job health tracking (frfc_job_runs) ─────────────────────────────────────
 // Best-effort on both ends — a health-tracking failure should never take

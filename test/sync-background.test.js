@@ -225,6 +225,12 @@ describe('sync-background schedule', { concurrency: false }, () => {
       if (entry.method === 'POST' && url.pathname.endsWith('/frfc_video_metrics')) {
         return jsonResponse([], true, 201);
       }
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_videos')) {
+        return jsonResponse([], true, 201);
+      }
+      if (entry.method === 'POST' && url.pathname.endsWith('/frfc_channel_view_history')) {
+        return jsonResponse([], true, 201);
+      }
       return jsonResponse({ error: 'unexpected ' + entry.method + ' ' + entry.url }, false, 500);
     }, async (calls) => {
       const res = await sync.handler(scheduledEvent());

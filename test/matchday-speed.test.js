@@ -664,7 +664,9 @@ test('sync stores playlist publishedAt on frfc_videos and does not add a YouTube
   const byId = Object.fromEntries(videos.body.map(row => [row.video_id, row]));
   assert.equal(byId.vid00000001.published_at, '2026-11-16T22:10:00.000Z');
   assert.equal(byId.vid00000001.creator_id, 'creator-1');
+  assert.equal(byId.vid00000001.title, 'Full time reaction');
   assert.equal(byId.vid00000002.published_at, '2026-11-15T18:00:00.000Z');
+  assert.equal(byId.vid00000002.title, 'Older');
   assert.equal(typeof byId.vid00000001.updated_at, 'string');
 });
 

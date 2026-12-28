@@ -355,6 +355,8 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-hero-info{flex:1;min-width:0}
 .cp-hero-eyebrow{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.55);margin-bottom:8px}
 .cp-hero-eyebrow img{opacity:.8}
+.cp-hero-eyebrow a{color:inherit}
+.cp-hero-eyebrow a:hover{color:#fff;text-decoration:underline}
 .cp-hero-name{font-size:var(--fs-2xl);font-weight:800;color:#fff;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cp-hero-desc{color:rgba(255,255,255,.6);font-size:var(--fs-base);line-height:1.55;max-width:560px;margin:0 0 18px}
 .cp-social-links{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}

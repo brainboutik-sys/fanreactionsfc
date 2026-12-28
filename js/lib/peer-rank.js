@@ -22,7 +22,7 @@ const WEEK_MIN_DAYS = 5;
 const WEEK_MAX_DAYS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const PEER_RANK_DEFINITION = 'Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one snapshot. Week on week compares the latest subscriber snapshot with the earlier snapshot closest to seven days before it, and only when that gap is between 5 and 10 days. Club rank counts creators with the same club (display name, slug, and casing treated as one club) by current subscriber total. Tied totals share a rank. This does not use the 16 November 2026 subscriber snapshot.';
+const PEER_RANK_DEFINITION = 'Club, league and overall rank count creators by current subscriber total: within the same club, within the same league, and across everyone listed on FanReactionsFC. Tied totals share a rank. Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one reading.';
 
 function loadClubMaps() {
   try {
@@ -335,6 +335,49 @@ function normalizeRpcPeerRank(data) {
   return result;
 }
 
+function teamData() {
+  try {
+    return require('../data/teams.js');
+  } catch (e) {
+    return {
+      LEAGUES: typeof LEAGUES !== 'undefined' ? LEAGUES : [],
+      TEAM_CRESTS: typeof TEAM_CRESTS !== 'undefined' ? TEAM_CRESTS : {},
+      TEAM_TO_LEAGUE: typeof TEAM_TO_LEAGUE !== 'undefined' ? TEAM_TO_LEAGUE : {},
+    };
+  }
+}
+
+function rowLeague(row) {
+  return (row && (row.league || (teamData().TEAM_TO_LEAGUE || {})[row.team])) || '';
+}
+
+// League and overall rank by current subscribers. The directory is every
+// listed creator; a creator's rank is one more than the number ahead.
+function addSiteRanks(model, creator, directory) {
+  const rows = Array.isArray(directory) ? directory : [];
+  if (!model || model.unavailable || !rows.length) return model;
+  const mine = subscriberTotal(creator);
+  const ahead = (list) => list.filter((row) => subscriberTotal(row) > mine).length;
+  const league = rowLeague(creator);
+  const inLeague = league ? rows.filter((row) => rowLeague(row) === league) : [];
+  model.teamName = rowTeam(creator);
+  model.overallRank = ahead(rows) + 1;
+  model.overallSize = rows.length;
+  if (inLeague.length) {
+    model.leagueName = league;
+    model.leagueRank = ahead(inLeague) + 1;
+    model.leagueSize = inLeague.length;
+  }
+  return model;
+}
+
+const SITE_RANK_ICON = '/img/logo-round.ec47fd2628fd.webp';
+const VIEWS_ICON_SVG = '<svg class="stats-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+function iconImg(src, e) {
+  return src ? '<img class="stats-metric-icon" src="' + e(src) + '" alt="" width="28" height="28">' : '';
+}
+
 function peerRankParts(model) {
   const row = model || emptyFields();
   if (row.unavailable) {
@@ -400,12 +443,29 @@ function peerRankParts(model) {
 function peerRankSectionHtml(model, esc) {
   const e = typeof esc === 'function' ? esc : (s) => String(s == null ? '' : s);
   const parts = peerRankParts(model);
+  const row = model || {};
+  const data = teamData();
+  const league = (data.LEAGUES || []).find((l) => l.name === row.leagueName);
+  const crest = (data.TEAM_CRESTS || {})[row.teamName];
+  const missing = row.unavailable ? 'Peer rank could not be loaded.' : '';
+  const leagueNum = row.leagueRank ? row.leagueRank + ' of ' + row.leagueSize : '—';
+  const leagueNote = row.leagueRank
+    ? 'By current subscribers among ' + row.leagueName + ' creators.'
+    : (missing || 'No league is listed for this channel.');
+  const overallNum = row.overallRank ? row.overallRank + ' of ' + row.overallSize : '—';
+  const overallNote = row.overallRank
+    ? 'By current subscribers among all creators on FanReactionsFC.'
+    : (missing || 'The overall rank could not be loaded.');
+  function tile(icon, label, num, note) {
+    return '<div class="stats-metric">' + icon + '<div class="stats-metric-label">' + label + '</div><div class="stats-metric-num">' + e(num) + '</div><p class="stats-metric-note">' + e(note) + '</p></div>';
+  }
   return '<section class="stats-peers" id="creator-peer-rank" aria-label="Peer rank">'
     + '<h3 class="stats-uploads-title">Peer rank</h3>'
     + '<div class="stats-metrics stats-peers-metrics">'
-    + '<div class="stats-metric"><div class="stats-metric-label">Club rank</div><div class="stats-metric-num">' + e(parts.rankNum) + '</div><p class="stats-metric-note">' + e(parts.rankNote) + '</p></div>'
-    + '<div class="stats-metric"><div class="stats-metric-label">Views per video</div><div class="stats-metric-num">' + e(parts.viewsNum) + '</div><p class="stats-metric-note">' + e(parts.viewsNote) + '</p></div>'
-    + '<div class="stats-metric"><div class="stats-metric-label">Week on week</div><div class="stats-metric-num">' + e(parts.weekNum) + '</div><p class="stats-metric-note">' + e(parts.weekNote) + '</p></div>'
+    + tile(iconImg(crest, e), 'Club rank', parts.rankNum, parts.rankNote)
+    + tile(iconImg(league && league.logo, e), 'League rank', leagueNum, leagueNote)
+    + tile(iconImg(SITE_RANK_ICON, e), 'Overall rank', overallNum, overallNote)
+    + tile(VIEWS_ICON_SVG, 'Views per video', parts.viewsNum, parts.viewsNote)
     + '</div>'
     + '<p class="stats-footnote">' + e(PEER_RANK_DEFINITION) + '</p>'
     + '</section>';
@@ -485,6 +545,7 @@ if (typeof module !== 'undefined' && module.exports) {
     clubLabelForSlug,
     buildPeerRank,
     normalizeRpcPeerRank,
+    addSiteRanks,
     peerRankParts,
     peerRankSectionHtml,
     shouldRequestReferralClicks,

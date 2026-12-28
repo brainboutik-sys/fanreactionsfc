@@ -2585,7 +2585,7 @@ function initialPeerRankHtml(c) {
     viewsPending: true,
     weekPending: true,
   });
-  return peerRankSectionHtml(model, escHtml);
+  return peerRankSectionHtml(addSiteRanks(model, c, creators), escHtml);
 }
 
 let statsHydrateGen = 0;
@@ -2615,6 +2615,11 @@ async function fetchRowsPaged(url) {
 }
 
 async function loadPeerRankModel(creator) {
+  const model = await loadClubPeerRank(creator);
+  return typeof addSiteRanks === 'function' ? addSiteRanks(model, creator, creators) : model;
+}
+
+async function loadClubPeerRank(creator) {
   if (typeof buildPeerRank !== 'function') return { unavailable: true };
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/frfc_creator_peer_rank', {

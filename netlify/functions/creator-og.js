@@ -302,6 +302,11 @@ async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
             now: now,
           });
         }
+        const everyone = await readAllRows(
+          `${supabaseUrl}/rest/v1/frfc_streamers?select=team,league,subscriber_count&order=id.asc`,
+          headers
+        );
+        model = peer.addSiteRanks(model, creator, everyone.ok ? everyone.rows : []);
         extras.peerHtml = peer.peerRankSectionHtml(model, esc);
       } catch (e) {
         extras.peerHtml = peer.peerRankSectionHtml({ unavailable: true }, esc);
@@ -458,7 +463,7 @@ exports.handler = async (event) => {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
     // Bio is description. Club link is team. Latest video is latest_video_*.
     // featured_video_id is the pinned video. frfc_videos.title is optional.
-    const cols = 'id,name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until,claimed_by,featured_video_id,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,latest_video_views,upcoming_video_id,upcoming_video_title';
+    const cols = 'id,name,slug,team,league,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until,claimed_by,featured_video_id,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,latest_video_views,upcoming_video_id,upcoming_video_title';
     const legacyCols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at';
     const base = `${supabaseUrl}/rest/v1/frfc_streamers?select=`;
     let res = await fetch(

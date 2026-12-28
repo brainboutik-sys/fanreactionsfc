@@ -270,6 +270,17 @@ async function fetchPaged(fetchImpl, url, headers) {
 
 async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
   const fetchImpl = (options && options.fetch) || fetch;
+  const headers = { apikey: sbKey, Authorization: 'Bearer ' + sbKey, Accept: 'application/json' };
+  const [model, everyone] = await Promise.all([
+    fetchClubPeerRank(supabaseUrl, sbKey, creator, options),
+    fetchPaged(fetchImpl, supabaseUrl + '/rest/v1/frfc_streamers?select=team,league,subscriber_count&order=id.asc', headers)
+      .catch(() => []),
+  ]);
+  return peer.addSiteRanks(model, creator, everyone);
+}
+
+async function fetchClubPeerRank(supabaseUrl, sbKey, creator, options) {
+  const fetchImpl = (options && options.fetch) || fetch;
   const now = options && options.now != null ? options.now : Date.now();
   const headers = {
     apikey: sbKey,
@@ -337,7 +348,7 @@ async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
   }
 }
 
-const CREATOR_SELECT = 'id,name,slug,team,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync,is_verified,verified_until';
+const CREATOR_SELECT = 'id,name,slug,team,league,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync,is_verified,verified_until';
 const CREATOR_SELECT_LEGACY = 'id,name,slug,team,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync';
 
 async function fetchCreator(supabaseUrl, sbKey, slug) {

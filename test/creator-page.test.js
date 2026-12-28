@@ -233,7 +233,7 @@ test('creator prerender puts the 30-day change in HTML and hides owner clicks', 
     assert.match(res.body, /id="creator-sub-graph"/);
     assert.match(res.body, /id="creator-peer-rank"/);
     assert.match(res.body, /2 of 6/);
-    assert.match(res.body, /Week on week/);
+    assert.match(res.body, /Overall rank/);
     assert.match(res.body, /Tracked recent uploads/);
     assert.match(res.body, /Wolves watchalongs\./);
     assert.match(res.body, /Is this your channel/);

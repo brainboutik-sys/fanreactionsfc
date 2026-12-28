@@ -235,10 +235,9 @@ test('the public block states the definition and does not print click totals', (
   assert.match(html, /1 of 2/);
   assert.match(html, /3\.0K/);
   assert.match(html, /1\.5× the club median/);
-  assert.match(html, /\+200/);
+  assert.match(html, /Overall rank/);
+  assert.doesNotMatch(html, /Week on week/);
   assert.match(html, /last 30 days/);
-  assert.match(html, /between 5 and 10 days/);
-  assert.match(html, /16 November 2026/);
   assert.doesNotMatch(html, /subscriber_count_prev|rank_snapshot_at|frfc_link_clicks|Referral clicks|clicks_7d/);
 
   const thin = peer.peerRankSectionHtml(peer.buildPeerRank({
@@ -251,7 +250,6 @@ test('the public block states the definition and does not print click totals', (
   assert.match(thin, /1 of 1/);
   assert.match(thin, /Only creator listed for Brentford/);
   assert.match(thin, /No video snapshots in the last 30 days/);
-  assert.match(thin, /Not enough subscriber history/);
 });
 
 test('referral totals render only from owner rows and ignore poll clicks', () => {
@@ -301,7 +299,7 @@ test('an RPC payload normalises into the same public block', () => {
   const html = peer.peerRankSectionHtml(model, (s) => String(s));
   assert.match(html, /3 of 12/);
   assert.match(html, /3\.0× the club median/);
-  assert.match(html, /-40/);
+  assert.doesNotMatch(html, /Week on week/);
   assert.equal(peer.normalizeRpcPeerRank([]), null);
   assert.equal(peer.normalizeRpcPeerRank({ error: 'nope' }), null);
 });
@@ -339,7 +337,10 @@ test('the stats function prefers the RPC and never reads click rows', async () =
   const model = await stats.fetchPeerRankForCreator('https://example.test', 'service', creator, { fetch: fetchImpl, now: NOW });
   assert.equal(model.rank, 2);
   assert.equal(model.clubSize, 5);
-  assert.deepEqual(calls, ['https://example.test/rest/v1/rpc/frfc_creator_peer_rank']);
+  assert.deepEqual(calls, [
+    'https://example.test/rest/v1/rpc/frfc_creator_peer_rank',
+    'https://example.test/rest/v1/frfc_streamers?select=team,league,subscriber_count&order=id.asc',
+  ]);
   assert.equal(calls.some(url => url.includes('frfc_link_clicks') || url.includes('frfc_owner_referral')), false);
 
   const fallbackCalls = [];
@@ -426,7 +427,8 @@ test('verified HTML includes peer rank and a locked channel does not', async () 
     assert.match(card.body, /id="creator-peer-rank"/);
     assert.match(card.body, /4 of 9/);
     assert.match(card.body, /2\.0× the club median/);
-    assert.match(card.body, /\+15/);
+    assert.match(card.body, /League rank/);
+    assert.doesNotMatch(card.body, /Week on week/);
     assert.match(card.body, /last 30 days/);
     assert.doesNotMatch(card.body, /id="creator-referral-clicks"/);
     assert.doesNotMatch(card.body, /frfc_link_clicks|clicks_7d|clicks_30d/);
@@ -529,3 +531,17 @@ function jsonResponse(status, body) {
     text: async () => text,
   };
 }
+
+test('league and overall ranks count the creators ahead', () => {
+  const rows = [
+    { team: 'Arsenal', league: 'Premier League', subscriber_count: 500 },
+    { team: 'Chelsea', league: null, subscriber_count: 300 },
+    { team: 'Barcelona', league: 'La Liga', subscriber_count: 900 },
+  ];
+  const model = peer.addSiteRanks({}, rows[1], rows);
+  assert.deepEqual([model.leagueRank, model.leagueSize, model.overallRank, model.overallSize], [2, 2, 3, 3]);
+  const html = peer.peerRankSectionHtml(model);
+  assert.match(html, /img\/leagues\/premier-league\.png/);
+  assert.match(html, /img\/crests\/chelsea/);
+  assert.match(html, /logo-round/);
+});

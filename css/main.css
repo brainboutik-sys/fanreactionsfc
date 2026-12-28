@@ -1563,6 +1563,7 @@ body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"] .cp-stat
   .rk-row{grid-template-columns:32px 40px 118px 100px repeat(5,92px) 16px;gap:8px;padding-left:8px;padding-right:8px;min-width:max-content}
   .rk-header-cols{grid-template-columns:100px repeat(5,92px);gap:8px}
   .rk-info{min-width:0}
+  .rk-scroll-fade{width:12px}
 }
 /* ── 5. Stats card: the four tiles sit two by two ── */
 .stats-card #creator-peer-rank .stats-peers-metrics{grid-template-columns:repeat(2,1fr)}

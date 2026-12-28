@@ -3102,7 +3102,6 @@ async function renderClubHub(club) {
   const organic = (typeof organicCreators === 'function')
     ? organicCreators(bySubs, sponsored)
     : bySubs.slice();
-  rkSetRanked(organic);
   const verifiedPinned = bySubs.filter(c => isCurrentlyVerified(c));
   const claim = hubClaimTop(organic, sponsored);
   const subsLabel = claim && claim.subscriberCount ? formatNum(claim.subscriberCount) : '';
@@ -3124,6 +3123,7 @@ async function renderClubHub(club) {
   const leagueInfo = LEAGUES.find(l => l.name === clubLeague);
   const inMatchWindow = typeof clubInMatchWindow === 'function' && clubInMatchWindow(fixtures, club, bannerNow);
   const liveBanner = clubLiveBannerFor(club, bySubs, fixtures, bannerNow);
+  rkSetRanked(organic, { club: club, inMatchWindow: inMatchWindow });
   const featuredHtml = !featuredOn
     ? ''
     : (sponsored && typeof sponsoredSlotHtml === 'function'
@@ -3481,6 +3481,18 @@ function rkApplySort() {
   rkRanked.sort((a, b) => (get(b) - get(a)) * (rkSortDir === 'asc' ? -1 : 1));
 }
 
+// Set on a club hub: rows then carry the creator's YouTube button in place of
+// the club name, which would repeat on every line.
+let rkHub = null;
+
+function rkYoutubeLink(c, club, inMatchWindow) {
+  const hubCta = (typeof hubYoutubeCta === 'function')
+    ? hubYoutubeCta(c, { inMatchWindow: !!inMatchWindow })
+    : (c.channel && /^https?:\/\//i.test(c.channel) ? { href: c.channel, linkType: 'channel', label: 'YouTube' } : null);
+  return hubCta
+    ? `<a class="hub-yt rk-yt" href="${escHtml(hubCta.href)}" target="_blank" rel="noopener"${creatorLinkTrackAttrs(c.slug, hubCta.linkType, club || c.team)}>${escHtml(hubCta.label)}</a>` : '';
+}
+
 function rkRowsHTML() {
   return rkRanked.map((c, i) => {
     const rankClass = i < 3 ? ' rk-row--top rk-row--top' + (i + 1) : '';
@@ -3497,12 +3509,12 @@ function rkRowsHTML() {
       }
     }
     return `
-    <a href="${creatorLink(c)}" class="rk-row${rankClass}${c.isLive ? ' rk-row--live' : ''}">
+    <${rkHub ? 'div' : `a href="${creatorLink(c)}"`} class="rk-row${rankClass}${c.isLive ? ' rk-row--live' : ''}${rkHub ? ' rk-row--hub' : ''}">
       <div class="rk-rank">${currentRank}${move}</div>
       <span class="av-wrap">${avatarImg(c, 'rk-avatar')}</span>
       <div class="rk-info">
-        <div class="rk-name">${liveDot(c.isLive)}<span class="cc-name-text">${escHtml(c.name)}</span>${verifiedBadgeHTML(c)}</div>
-        <div class="rk-team">${crestImg(c.team, 'crest-sm')} ${escHtml(c.team)}</div>
+        <div class="rk-name">${liveDot(c.isLive)}${rkHub ? `<a class="cc-name-text rk-cover" href="${creatorLink(c)}">${escHtml(c.name)}</a>` : `<span class="cc-name-text">${escHtml(c.name)}</span>`}${verifiedBadgeHTML(c)}</div>
+        ${rkHub ? rkYoutubeLink(c, rkHub.club, rkHub.inMatchWindow) : `<div class="rk-team">${crestImg(c.team, 'crest-sm')} ${escHtml(c.team)}</div>`}
       </div>
       <div class="rk-col rk-col--subs">${formatNum(c.subscriberCount)}</div>
       <div class="rk-col">${formatNum(c.videoCount || 0)}</div>
@@ -3511,7 +3523,7 @@ function rkRowsHTML() {
       <div class="rk-col">${formatNum(c.battleLosses || 0)}</div>
       <div class="rk-col">${(c.battleWins || c.battleLosses) ? rkWinPct(c) + '%' : '—'}</div>
       <span class="rk-arrow">&rsaquo;</span>
-    </a>`;
+    </${rkHub ? 'div' : 'a'}>`;
   }).join('');
 }
 
@@ -3535,7 +3547,8 @@ function rkSort(field) {
 
 // Start a table on the default order: most subscribers first, with movement
 // against last week's subscriber counts within the same list.
-function rkSetRanked(list) {
+function rkSetRanked(list, hub) {
+  rkHub = hub || null;
   rkRanked = list.slice();
   rkSortField = 'subscribers';
   rkSortDir = 'desc';

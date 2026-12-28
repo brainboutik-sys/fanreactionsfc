@@ -307,7 +307,7 @@ test('app.js and creator-og.js both call creatorSeoDescription', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
   const og = fs.readFileSync(path.join(__dirname, '..', 'netlify', 'functions', 'creator-og.js'), 'utf8');
   assert.match(app, /creatorSeoDescription\(c\)/);
-  assert.match(og, /creatorSeoDescription\(creator\)/);
+  assert.match(og, /creatorSeoDescription\((creator\)|Object\.assign\(\{\}, creator,)/);
 });
 
 test('the profile script is loaded before app.js', () => {

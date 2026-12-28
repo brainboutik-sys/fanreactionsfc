@@ -2184,7 +2184,7 @@ async function renderProfile(slug) {
 
   const clubName = (typeof creatorClubName === 'function') ? creatorClubName(c.team) : (c.team && c.team !== 'Multi-Club / Other' ? c.team : '');
   const profileTitle = (typeof creatorSeoTitle === 'function')
-    ? creatorSeoTitle(c.name, c.team)
+    ? creatorSeoTitle(c.name, c.team, c.slug || slug)
     : `${c.name} | football YouTuber`;
   const profileDescription = (typeof creatorSeoDescription === 'function')
     ? creatorSeoDescription(c)

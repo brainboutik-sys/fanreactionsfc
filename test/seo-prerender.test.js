@@ -365,6 +365,31 @@ test('tools hub prerender links to the generator and streamwall', async () => {
   });
 });
 
+test('contact prerender is the contact form, not the homepage shell', async () => {
+  const { handler } = require('../netlify/functions/contact.js');
+  await withCwd(async () => {
+    const slash = await handler({ path: '/contact/' });
+    assert.equal(slash.statusCode, 301);
+    assert.equal(slash.headers.Location, 'https://fanreactionsfc.com/contact');
+
+    const res = await handler({ path: '/contact' });
+    assert.equal(res.statusCode, 200);
+    assert.match(res.body, /<h1 class="page-hero-title">Contact Us<\/h1>/);
+    assert.match(res.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/contact"/);
+    assert.match(res.body, /<title>Contact Us \| FanReactionsFC<\/title>/);
+    assert.match(res.body, /<meta name="description" content="Get in touch with the FanReactionsFC team — questions, feedback, or partnership inquiries\.">/);
+    assert.match(res.body, /id="ct_name"/);
+    assert.match(res.body, /id="ct_email"/);
+    assert.match(res.body, /id="ct_subject"/);
+    assert.match(res.body, /id="ct_message"/);
+    assert.match(res.body, /Send Message/);
+    assert.match(res.body, /"@type":"ContactPage"/);
+    assert.doesNotMatch(res.body, /Discover the best football/);
+    assert.doesNotMatch(res.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/"/);
+    assert.doesNotMatch(res.body, /<p class="subtitle">Loading/);
+  });
+});
+
 test('submit prerender is the creator form, not the homepage shell', async () => {
   const { handler } = require('../netlify/functions/submit.js');
   await withCwd(async () => {
@@ -394,8 +419,12 @@ test('netlify.toml 301s /directory to /discover and prerenders /tools and /submi
   assert.match(toml, /from = "\/directory\/"\s+to = "\/discover"\s+status = 301/);
   assert.match(toml, /from = "\/tools"\s+to = "\/\.netlify\/functions\/tools"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/submit"\s+to = "\/\.netlify\/functions\/submit"\s+status = 200\s+force = true/);
+  assert.match(toml, /from = "\/contact"\s+to = "\/\.netlify\/functions\/contact"\s+status = 200\s+force = true/);
+  assert.match(toml, /from = "\/contact\/"\s+to = "\/\.netlify\/functions\/contact"\s+status = 200\s+force = true/);
   assert.doesNotMatch(toml, /from = "\/submit"\s+to = "\/index.html"/);
   assert.doesNotMatch(toml, /from = "\/tools"\s+to = "\/index.html"/);
+  assert.doesNotMatch(toml, /from = "\/contact"\s+to = "\/index.html"/);
+  assert.doesNotMatch(toml, /from = "\/contact\/"\s+to = "\/index.html"/);
 });
 
 test('client router renders the tools hub, submit form, and directory alias', () => {

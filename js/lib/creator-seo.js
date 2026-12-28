@@ -13,6 +13,20 @@
 const CREATOR_TITLE_MAX = 60;
 const CREATOR_META_MAX = 155;
 
+// Review snippet for /creators/hashimi-atletico-universe only.
+// Other creator titles and descriptions stay on the shared template.
+const ATLETICO_UNIVERSE_SLUG = 'hashimi-atletico-universe';
+const ATLETICO_UNIVERSE_TITLE = 'Atletico Universe: Atletico Madrid YouTuber | FanReactionsFC';
+const ATLETICO_UNIVERSE_DESCRIPTION = "Watch Atletico Universe, Hashimi's Atletico Madrid fan YouTube channel: subscribers, recent videos and club rank on FanReactionsFC.";
+
+function creatorSeoSlug(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function isAtleticoUniverseProfile(slug) {
+  return creatorSeoSlug(slug) === ATLETICO_UNIVERSE_SLUG;
+}
+
 function creatorClubName(team) {
   const club = String(team || '').replace(/\s+/g, ' ').trim();
   if (!club || club === 'Multi-Club / Other') return '';
@@ -42,7 +56,8 @@ function creatorSubsLabel(creator) {
   return n > 0 ? creatorFormatCount(n) : '';
 }
 
-function creatorSeoTitle(name, team) {
+function creatorSeoTitle(name, team, slug) {
+  if (isAtleticoUniverseProfile(slug)) return ATLETICO_UNIVERSE_TITLE;
   const who = String(name || '').replace(/\s+/g, ' ').trim() || 'Football YouTuber';
   const club = creatorClubName(team);
   const branded = club
@@ -71,6 +86,7 @@ function creatorLead(creator) {
 }
 
 function creatorSeoDescription(creator) {
+  if (isAtleticoUniverseProfile(creator && creator.slug)) return ATLETICO_UNIVERSE_DESCRIPTION;
   const lead = creatorLead(creator);
   const club = creatorClubName(creator && (creator.team || creator.club));
   const bio = String((creator && (creator.description || creator.bio)) || '').replace(/\s+/g, ' ').trim();
@@ -99,6 +115,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     CREATOR_TITLE_MAX: CREATOR_TITLE_MAX,
     CREATOR_META_MAX: CREATOR_META_MAX,
+    ATLETICO_UNIVERSE_SLUG: ATLETICO_UNIVERSE_SLUG,
+    ATLETICO_UNIVERSE_TITLE: ATLETICO_UNIVERSE_TITLE,
+    ATLETICO_UNIVERSE_DESCRIPTION: ATLETICO_UNIVERSE_DESCRIPTION,
     creatorClubName: creatorClubName,
     creatorClip: creatorClip,
     creatorSeoTitle: creatorSeoTitle,

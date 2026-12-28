@@ -341,8 +341,8 @@ exports.handler = async (event) => {
 
   const url = `${SITE_URL}/creators/${canonicalSlug}`;
   const subCount = Number(creator.subscriber_count) > 0 ? formatNum(creator.subscriber_count) : '';
-  const title = creatorSeoTitle(creator.name, creator.team);
-  const description = creatorSeoDescription(creator);
+  const title = creatorSeoTitle(creator.name, creator.team, canonicalSlug);
+  const description = creatorSeoDescription(Object.assign({}, creator, { slug: canonicalSlug }));
   const image = creator.avatar_url || `${SITE_URL}/img/logo-wide.93482c78bb94.png`;
   const isOrg = MULTI_HOST.test(creator.name || '') || MULTI_HOST.test(canonicalSlug);
   const clubName = creatorClubName(creator.team);

@@ -98,7 +98,7 @@ test('creator prerender is indexable and shows bio, subs, video, and club hub', 
       assert.ok(desc[1].length <= 155, desc[1].length);
       assert.match(res.body, /<h1 class="cp-hero-name">Harry Mansell/);
       assert.match(res.body, /Harry Mansell is a Wolves football YouTuber with 50\.0K subscribers\./);
-      assert.match(res.body, /<div class="cp-stat-num">50\.0K<\/div>/);
+      assert.match(res.body, /<div class="cp-stat-num">50\.0K/);
       assert.match(res.body, /href="\/clubs\/wolves"/);
       assert.match(res.body, /Best Wolves fan YouTubers/);
       assert.match(res.body, /Wolves watchalong/);

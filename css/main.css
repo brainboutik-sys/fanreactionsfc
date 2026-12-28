@@ -374,7 +374,7 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-stat-label{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
 .cp-stat-num{font-size:var(--fs-xl);font-weight:800;color:var(--text);letter-spacing:-.02em;line-height:1;display:flex;align-items:baseline;gap:6px}
 .cp-stat-num--sm{font-size:var(--fs-lg)}
-.cp-stat-growth{font-size:var(--fs-xs);font-weight:700}
+.cp-stat-growth{font-size:var(--fs-xs);font-weight:700;white-space:nowrap}
 .cp-stat-growth.up{color:#2ECC71}
 .cp-stat-growth.down{color:var(--red)}
 
@@ -826,7 +826,7 @@ img.review-avatar{background:var(--bg-hover)}
 .sub-sparkline-wrap{margin-top:16px;display:flex;align-items:center;gap:12px}
 .sub-sparkline-wrap:empty{display:none}
 .sub-sparkline-label{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);white-space:nowrap}
-.sub-sparkline{display:block;max-width:100%}
+.sub-sparkline{display:block;width:100%;max-width:100%;height:auto}
 .report-link{color:var(--text-muted);font-weight:500;padding:5px 10px}
 .report-link:hover{color:var(--red);background:rgba(230,57,70,.06)}
 

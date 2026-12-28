@@ -2452,10 +2452,12 @@ async function hydrateCreatorProfileExtras(c, slug) {
           + encodeURIComponent(c.id) + '&order=published_at.desc'
       );
     } catch (e) {
-      videos = await fetchRowsPaged(
-        SUPABASE_URL + '/rest/v1/frfc_videos?select=video_id,published_at&creator_id=eq.'
-          + encodeURIComponent(c.id) + '&order=published_at.desc'
-      );
+      try {
+        videos = await fetchRowsPaged(
+          SUPABASE_URL + '/rest/v1/frfc_videos?select=video_id,published_at&creator_id=eq.'
+            + encodeURIComponent(c.id) + '&order=published_at.desc'
+        );
+      } catch (e2) { videos = []; }
     }
     if (!stillHere()) return;
     const titles = typeof titleMapFromSources === 'function' ? titleMapFromSources(c, videos) : {};

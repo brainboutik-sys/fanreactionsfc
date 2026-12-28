@@ -14,6 +14,7 @@
    Paid Verified or Featured flags are not inputs to club rank.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+(function () {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUB_SHORT_DAYS = 30;
 const SUB_LONG_DAYS = 90;
@@ -398,33 +399,40 @@ function titleMapFromSources(creator, videoRows) {
   return map;
 }
 
+
+const api = {
+  DAY_MS,
+  SUB_SHORT_DAYS,
+  SUB_LONG_DAYS,
+  VIEW_GRAPH_DAYS,
+  MATCHDAY_BEFORE_MS,
+  MATCHDAY_AFTER_MS,
+  parseHistory,
+  filterSince,
+  seriesChange,
+  longerSubscriberRangeUsable,
+  sparklineSvg,
+  subscriberChangeLabel,
+  subscriberGraphHtml,
+  channelViewsGraphHtml,
+  latestSnapshots,
+  trackedHighlights,
+  trackedHighlightsHtml,
+  battleRecord,
+  battleRecordHtml,
+  matchdayShare,
+  matchdayShareHtml,
+  storedDescription,
+  claimPromptHtml,
+  titleMapFromSources,
+  formatCount,
+  formatSignedCount,
+};
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    DAY_MS,
-    SUB_SHORT_DAYS,
-    SUB_LONG_DAYS,
-    VIEW_GRAPH_DAYS,
-    MATCHDAY_BEFORE_MS,
-    MATCHDAY_AFTER_MS,
-    parseHistory,
-    filterSince,
-    seriesChange,
-    longerSubscriberRangeUsable,
-    sparklineSvg,
-    subscriberChangeLabel,
-    subscriberGraphHtml,
-    channelViewsGraphHtml,
-    latestSnapshots,
-    trackedHighlights,
-    trackedHighlightsHtml,
-    battleRecord,
-    battleRecordHtml,
-    matchdayShare,
-    matchdayShareHtml,
-    storedDescription,
-    claimPromptHtml,
-    titleMapFromSources,
-    formatCount,
-    formatSignedCount,
-  };
+  module.exports = api;
 }
+if (typeof window !== 'undefined') {
+  Object.keys(api).forEach((key) => { window[key] = api[key]; });
+}
+})();

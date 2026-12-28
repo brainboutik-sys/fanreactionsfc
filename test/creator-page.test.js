@@ -397,6 +397,8 @@ test('the migration is unapplied SQL with a rollback, and public pages never rea
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(index.indexOf('/js/lib/creator-page.js') > 0);
   assert.ok(index.indexOf('/js/lib/creator-page.js') < index.indexOf('/js/app.js'));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js/lib/creator-page.js'), 'utf8');
+  assert.match(src, /^\(function \(\) \{/m);
 });
 
 function jsonRes(body, status = 200) {

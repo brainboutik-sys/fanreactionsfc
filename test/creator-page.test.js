@@ -84,6 +84,7 @@ test('tracked highlights use the latest snapshot and stored titles, labelled as 
   assert.doesNotMatch(html, /\bever\b/i);
   const untitled = page.trackedHighlightsHtml(page.trackedHighlights(metrics, {}));
   assert.match(untitled, /Recent upload/);
+  assert.match(untitled, /i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11}\/mqdefault\.jpg/);
 });
 
 test('battle record hides when there are no battles', () => {

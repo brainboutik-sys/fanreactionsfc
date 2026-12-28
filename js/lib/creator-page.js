@@ -255,9 +255,13 @@ function trackedHighlightsHtml(model, esc) {
     + '<ul class="cp-highlight-list">'
     + items.map((item) => {
       const unit = item.label === 'Most viewed' ? ' views' : item.label === 'Most liked' ? ' likes' : ' comments';
-      return '<li><span class="cp-highlight-kicker">' + e(item.label) + '</span> '
-        + '<a href="https://www.youtube.com/watch?v=' + e(item.videoId) + '" rel="noopener">' + e(item.title) + '</a>'
-        + ' · ' + e(formatCount(item.value) + unit) + '</li>';
+      const url = 'https://www.youtube.com/watch?v=' + e(item.videoId);
+      // The thumbnail repeats the title link, so it stays out of the tab order.
+      return '<li><span class="cp-highlight-kicker">' + e(item.label) + '</span>'
+        + '<a class="cp-highlight-thumb" href="' + url + '" rel="noopener" tabindex="-1" aria-hidden="true">'
+        + '<img src="https://i.ytimg.com/vi/' + e(item.videoId) + '/mqdefault.jpg" alt="" width="128" height="72" loading="lazy"></a>'
+        + '<span class="cp-highlight-text"><a href="' + url + '" rel="noopener">' + e(item.title) + '</a>'
+        + ' · ' + e(formatCount(item.value) + unit) + '</span></li>';
     }).join('')
     + '</ul>'
     + '<p class="cp-graph-note">Among recent uploads FanReactionsFC has stored stats for, not the channel\'s full catalogue and not all-time records.</p>'

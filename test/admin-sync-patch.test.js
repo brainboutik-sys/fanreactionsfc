@@ -234,7 +234,9 @@ test('the sync patch script loads only on /admin and /account, before admin.js',
   assert.equal(appJs.match(/loadAdminSyncPatch\(/g).length, 3);
 
   const renderAccount = functionSource(appJs, 'renderAccount');
-  assert.match(renderAccount, /loadAdminStylesheet\(\);\n  loadAdminSyncPatch\(\);/);
+  const lfAccount = renderAccount.replace(/\r\n/g, '\n');
+  assert.match(lfAccount, /loadAdminStylesheet\(\);\r?\n  loadAdminSyncPatch\(\);/);
+  assert.match(lfAccount.replace(/\n/g, '\r\n'), /loadAdminStylesheet\(\);\r?\n  loadAdminSyncPatch\(\);/);
 
   const renderAdmin = functionSource(appJs, 'renderAdmin');
   const patchAt = renderAdmin.indexOf('await patchReady');

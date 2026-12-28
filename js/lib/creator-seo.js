@@ -85,6 +85,21 @@ function creatorLead(creator) {
   return name + ' is a football YouTuber' + (subs ? ' with ' + subs + ' subscribers' : '') + ' on FanReactionsFC.';
 }
 
+// A snippet shorter than this is not worth appending. Fall back to the lead.
+const CREATOR_BIO_SNIPPET_MIN = 20;
+
+function creatorShortenBio(bio, room) {
+  if (bio.length <= room) return bio;
+  const ellipsis = '…';
+  if (room < CREATOR_BIO_SNIPPET_MIN + ellipsis.length) return '';
+  const cut = bio.slice(0, room - ellipsis.length);
+  const sp = cut.lastIndexOf(' ');
+  if (sp < CREATOR_BIO_SNIPPET_MIN) return '';
+  const out = cut.slice(0, sp).replace(/[.,;:–\-]+$/, '').trim();
+  if (out.length < CREATOR_BIO_SNIPPET_MIN) return '';
+  return out + ellipsis;
+}
+
 function creatorSeoDescription(creator) {
   if (isAtleticoUniverseProfile(creator && creator.slug)) return ATLETICO_UNIVERSE_DESCRIPTION;
   const lead = creatorLead(creator);
@@ -96,6 +111,9 @@ function creatorSeoDescription(creator) {
   }
   const combo = lead + ' ' + bio;
   if (combo.length <= CREATOR_META_MAX) return combo;
+  const room = CREATOR_META_MAX - lead.length - 1;
+  const snippet = room > 0 ? creatorShortenBio(bio, room) : '';
+  if (snippet) return lead + ' ' + snippet;
   if (lead.length <= CREATOR_META_MAX) return lead;
   return creatorClip(lead, CREATOR_META_MAX);
 }

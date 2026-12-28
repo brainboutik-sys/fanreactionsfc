@@ -374,7 +374,7 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-stat-label{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
 .cp-stat-num{font-size:var(--fs-xl);font-weight:800;color:var(--text);letter-spacing:-.02em;line-height:1;display:flex;align-items:baseline;gap:6px}
 .cp-stat-num--sm{font-size:var(--fs-lg)}
-.cp-stat-growth{font-size:var(--fs-xs);font-weight:700}
+.cp-stat-growth{font-size:var(--fs-xs);font-weight:700;white-space:nowrap}
 .cp-stat-growth.up{color:#2ECC71}
 .cp-stat-growth.down{color:var(--red)}
 
@@ -442,6 +442,43 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-link-yt:hover{background:rgba(255,0,0,.14)}
 .cp-link-live{background:var(--bg-hover);color:var(--text);border:1px solid var(--border)}
 .cp-link-live:hover{border-color:var(--text-muted)}
+
+.cp-graph-body{padding:14px 18px 16px}
+.cp-graph-change{font-size:var(--fs-xl);font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.cp-graph-change.up{color:#16a34a}
+.cp-graph-change.down{color:var(--red)}
+.cp-graph-note,.cp-graph-empty,.cp-claim-copy,.cp-matchday-copy{margin:10px 18px 16px;font-size:var(--fs-sm);color:var(--text-muted);line-height:1.5}
+.cp-graph-empty{margin-top:14px}
+.cp-graph-ranges{display:flex;gap:6px}
+.cp-graph-range{border:1px solid var(--border);background:var(--bg-hover);color:var(--text-dim);border-radius:999px;padding:4px 10px;font-size:var(--fs-xs);font-weight:700;cursor:pointer}
+.cp-graph-range.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.cp-highlight-list{list-style:none;margin:0;padding:8px 18px 4px}
+.cp-highlight-list li{padding:8px 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm);line-height:1.45}
+.cp-highlight-list li:last-child{border-bottom:none}
+.cp-highlight-kicker{display:inline-block;min-width:118px;font-weight:700;color:var(--text-muted);text-transform:uppercase;font-size:var(--fs-xs);letter-spacing:.04em}
+.cp-battle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px 18px 4px}
+.cp-claim-card{padding-bottom:16px}
+.cp-claim-card .btn{margin:0 18px}
+#creator-peer-rank-mount .stats-peers,
+.cp-main > .stats-peers{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:0 0 4px}
+#creator-peer-rank .stats-uploads-title,
+.cp-main .stats-uploads-title{padding:14px 18px 0;margin:0;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
+#creator-peer-rank .stats-peers-metrics,
+.cp-main .stats-peers-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px 18px}
+#creator-peer-rank .stats-metric,
+.cp-main .stats-metric{background:var(--bg-hover);border-radius:12px;padding:14px 16px}
+#creator-peer-rank .stats-metric-label,
+.cp-main .stats-metric-label{color:var(--text-muted)}
+#creator-peer-rank .stats-metric-num,
+.cp-main .stats-metric-num{color:var(--text);font-size:var(--fs-xl)}
+#creator-peer-rank .stats-metric-note,
+.cp-main .stats-metric-note{color:var(--text-muted)}
+#creator-peer-rank .stats-footnote,
+.cp-main .stats-footnote{margin:0 18px 16px;color:var(--text-muted);font-size:var(--fs-sm)}
+.cp-main .stats-referrals{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px}
+@media(max-width:720px){
+  .cp-battle-grid,#creator-peer-rank .stats-peers-metrics{grid-template-columns:1fr}
+}
 
 .country-flag{height:1.4em;width:auto;border-radius:3px;vertical-align:middle;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
 
@@ -789,7 +826,7 @@ img.review-avatar{background:var(--bg-hover)}
 .sub-sparkline-wrap{margin-top:16px;display:flex;align-items:center;gap:12px}
 .sub-sparkline-wrap:empty{display:none}
 .sub-sparkline-label{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);white-space:nowrap}
-.sub-sparkline{display:block;max-width:100%}
+.sub-sparkline{display:block;width:100%;max-width:100%;height:auto}
 .report-link{color:var(--text-muted);font-weight:500;padding:5px 10px}
 .report-link:hover{color:var(--red);background:rgba(230,57,70,.06)}
 

@@ -1844,6 +1844,13 @@ async function runSync() {
         if (update.subscriber_count > 0) {
           await sb.from('frfc_subscriber_history').insert({ creator_id: c.id, subscriber_count: update.subscriber_count });
         }
+        // Same channels.list viewCount the server sync stores. A missing
+        // table is ignored so a manual sync still finishes.
+        if (update.total_view_count > 0) {
+          try {
+            await sb.from('frfc_channel_view_history').insert({ creator_id: c.id, view_count: update.total_view_count });
+          } catch (e) { /* history table may not exist yet */ }
+        }
 
         ok++;
       } catch(e) {

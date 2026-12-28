@@ -12,6 +12,9 @@ const {
   creatorBioText,
   creatorVideoId,
 } = require('../../js/lib/creator-seo.js');
+const { fetchAllRows } = require('./_shared/supabase-page.js');
+const peer = require('../../js/lib/peer-rank.js');
+const page = require('../../js/lib/creator-page.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -201,6 +204,172 @@ function ssrFooter(clubs) {
     </footer>`;
 }
 
+function emptyCreatorExtras() {
+  return {
+    subChange30: null,
+    peerHtml: '',
+    subGraphHtml: '',
+    viewsGraphHtml: '',
+    trackedHtml: '',
+    battleHtml: '',
+    matchdayHtml: '',
+  };
+}
+
+async function readRows(url, headers) {
+  try {
+    const res = await fetch(url, { headers });
+    if (!res || !res.ok) return { ok: false, status: res && res.status, rows: [] };
+    const body = await res.json();
+    return { ok: true, rows: Array.isArray(body) ? body : [] };
+  } catch (e) {
+    return { ok: false, rows: [] };
+  }
+}
+
+// Supabase caps one response at 1000 rows, so long lists are paged. The
+// served figures then match what the browser computes from the same rows.
+async function readAllRows(url, headers) {
+  try {
+    return { ok: true, rows: await fetchAllRows(url, { headers }) };
+  } catch (e) {
+    return { ok: false, rows: [] };
+  }
+}
+
+async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
+  const extras = emptyCreatorExtras();
+  const headers = { apikey: sbKey, Authorization: 'Bearer ' + sbKey, Accept: 'application/json' };
+  const id = creator && creator.id;
+  const now = Date.now();
+  if (!id) return extras;
+
+  // Independent reads: run together so the page is not the sum of them.
+  await Promise.all([
+    (async () => {
+      try {
+        const historySince = new Date(now - page.SUB_LONG_DAYS * page.DAY_MS).toISOString();
+        const history = await readRows(
+          `${supabaseUrl}/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.${encodeURIComponent(id)}&recorded_at=gte.${encodeURIComponent(historySince)}&order=recorded_at.asc`,
+          headers
+        );
+        if (history.ok) {
+          extras.subChange30 = page.seriesChange(page.filterSince(page.parseHistory(history.rows, 'subscriber_count'), now, page.SUB_SHORT_DAYS));
+          extras.subGraphHtml = page.subscriberGraphHtml(history.rows, { now, esc });
+        }
+      } catch (e) { /* graph stays hidden */ }
+    })(),
+    (async () => {
+      try {
+        const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/frfc_creator_peer_rank`, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+          body: JSON.stringify({ p_creator_id: id }),
+        });
+        let model = null;
+        if (rpc && rpc.ok) model = peer.normalizeRpcPeerRank(await rpc.json());
+        if (!model) {
+          const directory = await readRows(
+            `${supabaseUrl}/rest/v1/frfc_streamers?select=id,team,subscriber_count&order=id.asc`,
+            headers
+          );
+          const slug = peer.canonicalClubSlug(creator.team);
+          const ids = [];
+          if (slug && directory.ok) {
+            directory.rows.forEach((row) => {
+              if (peer.canonicalClubSlug(row.team) === slug) ids.push(row.id);
+            });
+          }
+          if (ids.indexOf(id) === -1) ids.push(id);
+          const since = new Date(now - peer.VIEWS_WINDOW_DAYS * page.DAY_MS).toISOString();
+          const metrics = [];
+          for (let i = 0; i < ids.length; i += 40) {
+            const query = peer.videoMetricsQuery(ids.slice(i, i + 40), since);
+            if (!query) continue;
+            const pageRows = await readRows(`${supabaseUrl}/rest/v1/frfc_video_metrics?${query}`, headers);
+            if (pageRows.ok) metrics.push.apply(metrics, pageRows.rows);
+          }
+          const weekSince = new Date(now - 45 * page.DAY_MS).toISOString();
+          const weekHistory = await readRows(
+            `${supabaseUrl}/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.${encodeURIComponent(id)}&recorded_at=gte.${encodeURIComponent(weekSince)}&order=recorded_at.asc`,
+            headers
+          );
+          model = peer.buildPeerRank({
+            creator: creator,
+            directory: directory.ok ? directory.rows : [],
+            metrics: metrics,
+            history: weekHistory.ok ? weekHistory.rows : [],
+            now: now,
+          });
+        }
+        extras.peerHtml = peer.peerRankSectionHtml(model, esc);
+      } catch (e) {
+        extras.peerHtml = peer.peerRankSectionHtml({ unavailable: true }, esc);
+      }
+    })(),
+    (async () => {
+      try {
+        const metrics = await readAllRows(
+          `${supabaseUrl}/rest/v1/frfc_video_metrics?select=video_id,views,likes,comments,recorded_at&creator_id=eq.${encodeURIComponent(id)}&order=recorded_at.desc,id.asc`,
+          headers
+        );
+        let videos = await readAllRows(
+          `${supabaseUrl}/rest/v1/frfc_videos?select=video_id,published_at,title&creator_id=eq.${encodeURIComponent(id)}&order=published_at.desc,video_id.asc`,
+          headers
+        );
+        if (!videos.ok) {
+          videos = await readAllRows(
+            `${supabaseUrl}/rest/v1/frfc_videos?select=video_id,published_at&creator_id=eq.${encodeURIComponent(id)}&order=published_at.desc,video_id.asc`,
+            headers
+          );
+        }
+        const titles = page.titleMapFromSources(creator, videos.ok ? videos.rows : []);
+        extras.trackedHtml = page.trackedHighlightsHtml(page.trackedHighlights(metrics.ok ? metrics.rows : [], titles), esc);
+    
+        if (creator.team) {
+          const club = encodeURIComponent(creator.team);
+          const fixtures = await readAllRows(
+            `${supabaseUrl}/rest/v1/frfc_fixtures?select=home_team,away_team,kickoff_at&or=(home_team.eq.${club},away_team.eq.${club})&order=kickoff_at.desc,id.asc`,
+            headers
+          );
+          extras.matchdayHtml = page.matchdayShareHtml(
+            page.matchdayShare(videos.ok ? videos.rows : [], fixtures.ok ? fixtures.rows : [], creator.team),
+            esc
+          );
+        }
+      } catch (e) { /* tracked videos and matchday stay hidden */ }
+    })(),
+    (async () => {
+      try {
+        const battle = await fetch(`${supabaseUrl}/rest/v1/rpc/get_creator_battle_stats`, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+          body: JSON.stringify({ cid: id }),
+        });
+        if (battle && battle.ok) {
+          const rows = await battle.json();
+          const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+          extras.battleHtml = page.battleRecordHtml(page.battleRecord(row && row.wins, row && row.losses), esc);
+        }
+      } catch (e) { /* no record, hide the block */ }
+    })(),
+    (async () => {
+      try {
+        const viewsSince = new Date(now - page.VIEW_GRAPH_DAYS * page.DAY_MS).toISOString();
+        const views = await readRows(
+          `${supabaseUrl}/rest/v1/frfc_channel_view_history?select=view_count,recorded_at&creator_id=eq.${encodeURIComponent(id)}&recorded_at=gte.${encodeURIComponent(viewsSince)}&order=recorded_at.asc`,
+          headers
+        );
+        extras.viewsGraphHtml = views.ok
+          ? page.channelViewsGraphHtml(views.rows, { now, esc })
+          : '';
+      } catch (e) { /* missing table hides the graph */ }
+    })(),
+  ]);
+
+  return extras;
+}
+
 function notFoundHtml(html, reqPath) {
   const body = `
     <div class="container section-message">
@@ -284,11 +453,12 @@ exports.handler = async (event) => {
   let creator = null;
   let similar = [];
   let extraClubs = [];
+  let extras = emptyCreatorExtras();
   try {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
     // Bio is description. Club link is team. Latest video is latest_video_*.
-    // featured_video_id is the pinned video. frfc_videos has no title.
-    const cols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until,featured_video_id,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,latest_video_views';
+    // featured_video_id is the pinned video. frfc_videos.title is optional.
+    const cols = 'id,name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at,is_verified,verified_until,claimed_by,featured_video_id,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,latest_video_views,upcoming_video_id,upcoming_video_title';
     const legacyCols = 'name,slug,team,description,avatar_url,subscriber_count,channel_url,last_youtube_sync,updated_at';
     const base = `${supabaseUrl}/rest/v1/frfc_streamers?select=`;
     let res = await fetch(
@@ -328,6 +498,7 @@ exports.handler = async (event) => {
       }
       extraClubs = [creator.team];
     }
+    if (creator) extras = await loadCreatorExtras(supabaseUrl, sbKey, creator);
   } catch { /* 404 below */ }
 
   if (!creator) {
@@ -352,7 +523,11 @@ exports.handler = async (event) => {
     : (creator.team ? `<a href="${clubHref}" class="btn btn-on-dark">More football YouTubers</a>` : '');
 
   const stats = [];
-  if (subCount) stats.push(`<div class="cp-stat-card cp-stat-card--primary"><div class="cp-stat-label">Subscribers</div><div class="cp-stat-num">${esc(subCount)}</div></div>`);
+  const change30 = extras.subChange30;
+  const changeHtml = change30 == null
+    ? ''
+    : `<span class="cp-stat-growth ${change30 >= 0 ? 'up' : 'down'}">${esc(page.formatSignedCount(change30))} in 30 days</span>`;
+  if (subCount) stats.push(`<div class="cp-stat-card cp-stat-card--primary"><div class="cp-stat-label">Subscribers</div><div class="cp-stat-num">${esc(subCount)}${changeHtml}</div></div>`);
 
   const bodyHtml = `
     <div class="cp-hero">
@@ -362,6 +537,7 @@ exports.handler = async (event) => {
             <div class="cp-hero-eyebrow">${clubHref ? `<a href="${clubHref}">${esc(clubName || 'Multi-club')}</a>` : 'Football YouTuber'}</div>
             <h1 class="cp-hero-name">${esc(creator.name)}${isCurrentlyVerified(creator) ? ' <span class="badge badge-verified">Verified</span>' : ''}</h1>
             <p class="cp-hero-desc">${esc(creatorBioText(creator))}</p>
+            ${page.storedDescription(creator) ? '' : '<p class="cp-hero-desc">This channel has not added a description yet.</p>'}
             <div class="cp-hero-actions">
               ${creator.channel_url ? `<a href="${esc(creator.channel_url)}" rel="noopener" class="btn btn-accent" data-frfc-link="channel" data-frfc-creator="${esc(canonicalSlug)}" data-frfc-club="${esc(creator.team || '')}">Watch on YouTube</a>` : ''}
               ${clubCta}
@@ -373,6 +549,13 @@ exports.handler = async (event) => {
     ${stats.length ? `<div class="cp-stats-bar"><div class="container"><div class="cp-stat-cards">${stats.join('')}</div></div></div>` : ''}
     <div class="container cp-body">
       <div class="cp-main">
+        ${extras.peerHtml}
+        ${extras.subGraphHtml}
+        ${extras.viewsGraphHtml}
+        ${extras.trackedHtml}
+        ${extras.battleHtml}
+        ${extras.matchdayHtml}
+        ${creator.claimed_by ? '' : page.claimPromptHtml(creator, { esc })}
         ${creatorVideosHtml(creator)}
         ${similar.length ? `
         <div class="cp-section-card">

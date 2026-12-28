@@ -454,13 +454,17 @@ test('the click migration adds live_hub and streamwall_play and has a rollback',
   assert.match(sql, /link_type in \('live', 'channel', 'poll', 'live_hub', 'streamwall_play'\)/);
   assert.match(sql, /link_type in \('live', 'channel', 'poll'\)/);
   assert.match(sql, /delete from public\.frfc_link_clicks/);
-  const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8');
-  assert.match(toml, /\[functions\."live-check-fixtures-background"\]\nschedule = "\*\/5 \* \* \* \*"/);
-  assert.match(toml, /\[functions\."live-check"\]\nschedule = "\*\/30 \* \* \* \*"/);
+  const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8').replace(/\r\n/g, '\n');
+  const crlfToml = toml.replace(/\n/g, '\r\n');
+  assert.match(toml, /\[functions\."live-check-fixtures-background"\]\r?\nschedule = "\*\/5 \* \* \* \*"/);
+  assert.match(crlfToml, /\[functions\."live-check-fixtures-background"\]\r?\nschedule = "\*\/5 \* \* \* \*"/);
+  assert.match(toml, /\[functions\."live-check"\]\r?\nschedule = "\*\/30 \* \* \* \*"/);
+  assert.match(crlfToml, /\[functions\."live-check"\]\r?\nschedule = "\*\/30 \* \* \* \*"/);
   const sync = fs.readFileSync(path.join(__dirname, '..', 'netlify/functions/sync-background.js'), 'utf8');
   assert.equal(sync.includes('FRFC_LIVE_MATCH_WINDOW'), false);
   assert.match(sync, /const SCHEDULE = '0 7,15 \* \* \*'/);
-  assert.match(toml, /\[functions\."sync-background"\]\nschedule = "0 7,15 \* \* \*"/);
+  assert.match(toml, /\[functions\."sync-background"\]\r?\nschedule = "0 7,15 \* \* \*"/);
+  assert.match(crlfToml, /\[functions\."sync-background"\]\r?\nschedule = "0 7,15 \* \* \*"/);
 });
 
 test('a busy Saturday stays under 70 percent of the 10,000 unit pool', () => {

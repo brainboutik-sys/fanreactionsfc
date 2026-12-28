@@ -13,6 +13,7 @@
      js/lib/club-live-banner.js → clubLiveBannerHtml(); CLUB_LIVE_BANNER_ENABLED
      js/lib/article-poll.js → articlePollSectionHtml(); ARTICLE_POLL_ENABLED
      js/lib/peer-rank.js → buildPeerRank(), peerRankSectionHtml(); referral clicks stay on the owner RPC
+     js/lib/creator-page.js → subscriber graph, tracked uploads, battle record, matchday share, claim prompt
      js/app.js         → THIS FILE: the globals + helpers everything else uses
      js/community.js   → Feature Requests module (calls app.js core at runtime)
      js/generator.js   → window.Gen (description generator)
@@ -1115,7 +1116,12 @@ async function loadSubscriberHistory(creatorId) {
 
 // Builds a compact SVG sparkline for the subscriber history. Returns an
 // empty string if we don't have enough points for a meaningful line.
+// Plots by recorded_at when creator-page.js is loaded, so flat YouTube
+// rounding stretches stay visible.
 function subscriberSparkline(series, width = 220, height = 48) {
+  if (typeof sparklineSvg === 'function' && typeof parseHistory === 'function') {
+    return sparklineSvg(parseHistory(series, 'subscriber_count'), width, height);
+  }
   if (!series || series.length < 2) return '';
   const values = series.map(s => s.subscriber_count);
   const min = Math.min(...values);
@@ -2211,6 +2217,7 @@ async function renderProfile(slug) {
               ${c.isLive ? '<span class="badge badge-live" style="vertical-align:middle">● LIVE</span>' : ''}
             </h1>
             <p class="cp-hero-desc">${escHtml(profileBio)}</p>
+            ${c.description ? '' : '<p class="cp-hero-desc">This channel has not added a description yet.</p>'}
             ${(c.socialX || c.socialInstagram || c.socialTwitch || c.socialDiscord || c.socialTiktok) ? `
             <div class="cp-social-links">
               ${socialLinkHTML(c.socialX, 'x', 'X (Twitter)')}
@@ -2227,7 +2234,7 @@ async function renderProfile(slug) {
               <button class="cp-report-link" onclick="openReportModal('${c.id}','${jsAttrStr(c.name)}')">Report issue</button>
               ${c.claimedBy && currentUser && c.claimedBy === currentUser.id
                 ? `<a href="/manage/${c.id}" class="btn btn-sm btn-accent" onclick="event.preventDefault();navigate('/manage/${c.id}')" title="Edit your channel's profile">Manage Channel</a>`
-                : !c.claimedBy ? `<button class="cp-report-link" onclick="openClaimModal('${c.id}','${jsAttrStr(c.name)}')">Claim this channel</button>` : ''}
+                : !c.claimedBy ? `<button class="btn btn-sm btn-on-dark" onclick="openClaimModal('${c.id}','${jsAttrStr(c.name)}')">Claim this channel</button>` : ''}
             </div>
           </div>
         </div>
@@ -2263,10 +2270,6 @@ async function renderProfile(slug) {
             <div class="cp-stat-label">Est.</div>
             <div class="cp-stat-num cp-stat-num--sm">${channelYear(c.channelCreatedAt)}</div>
           </div>` : ''}
-          <div class="cp-stat-card" id="battleWonStat" style="display:none">
-            <div class="cp-stat-label">Battles Won</div>
-            <div class="cp-stat-num" id="battleWonNum">—</div>
-          </div>
         </div>
       </div>
     </div>
@@ -2274,6 +2277,14 @@ async function renderProfile(slug) {
     <!-- ── Main Content ────────────────────────────────────────────────────── -->
     <div class="container cp-body">
       <div class="cp-main">
+        <div id="creator-peer-rank-mount"></div>
+        <div id="creator-sub-graph-mount"></div>
+        <div id="creator-views-graph-mount"></div>
+        <div id="creator-tracked-videos-mount"></div>
+        <div id="creator-battle-record-mount"></div>
+        <div id="creator-matchday-share-mount"></div>
+        <div id="creator-claim-prompt-mount">${!c.claimedBy && typeof claimPromptHtml === 'function' ? claimPromptHtml(c, { esc: escHtml, interactive: true }) : ''}</div>
+        <div id="creator-referral-mount"></div>
 
         ${c.isLive ? `
         <div class="cp-live-alert">
@@ -2338,12 +2349,6 @@ async function renderProfile(slug) {
 
       <!-- ── Sidebar ──────────────────────────────────────────────────────── -->
       <aside class="cp-sidebar">
-        ${c.subscriberCount ? `
-        <div class="cp-sidebar-card">
-          <div class="cp-sidebar-title">Subscriber Growth <span style="font-size:var(--fs-xs);color:var(--text-muted);font-weight:400;text-transform:none;letter-spacing:0">— last 30 days</span></div>
-          <div id="subSparkline" style="padding:12px 0 4px;text-align:center;color:var(--text-muted);font-size:var(--fs-sm)">Loading…</div>
-        </div>` : ''}
-
         <div class="cp-sidebar-card cp-verified-card">
           <div class="cp-sidebar-title">Verified · ${escHtml(VERIFIED_PRICE_LABEL)}</div>
           ${isCurrentlyVerified(c) ? `
@@ -2380,49 +2385,138 @@ async function renderProfile(slug) {
   `;
 
 
-  // Async: load subscriber history for growth delta + sparkline
-  if (c.subscriberCount) {
-    loadSubscriberHistory(c.id).then(series => {
-      if (!series.length) return;
-      if (series.length >= 2) {
-        const growth = series[series.length - 1].subscriber_count - series[0].subscriber_count;
-        const el = document.getElementById('subGrowth');
-        if (el) {
-          const dir = growth >= 0 ? 'up' : 'down';
-          el.className = 'cp-stat-growth ' + dir;
-          el.textContent = (growth >= 0 ? '+' : '') + formatNum(Math.abs(growth));
-        }
-      }
-      const sparkEl = document.getElementById('subSparkline');
-      if (sparkEl) {
-        if (series.length >= 2) {
-          const growth = series[series.length - 1].subscriber_count - series[0].subscriber_count;
-          const isUp = growth >= 0;
-          const color = isUp ? '#16a34a' : 'var(--red)';
-          const sign = isUp ? '+' : '−';
-          sparkEl.innerHTML = `
-            <div style="text-align:center;padding:10px 0 6px">
-              <div style="font-size:var(--fs-3xl);font-weight:800;color:${color};letter-spacing:-.03em;line-height:1">${sign}${formatNum(Math.abs(growth))}</div>
-              <div style="font-size:var(--fs-xs);color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin-top:6px">subscribers</div>
-            </div>`;
-        } else {
-          sparkEl.innerHTML = `<div style="padding:12px 0;text-align:center;color:var(--text-muted);font-size:var(--fs-sm)">Not enough data yet</div>`;
-        }
-      }
-    });
+  hydrateCreatorProfileExtras(c, slug);
+}
+
+let profileHydrateGen = 0;
+
+async function hydrateCreatorProfileExtras(c, slug) {
+  const gen = ++profileHydrateGen;
+  const stillHere = () => gen === profileHydrateGen && currentRoute.page === 'profile' && currentRoute.slug === slug;
+  const claimBtn = document.querySelector('#creator-claim-prompt [data-claim-id]');
+  if (claimBtn) {
+    claimBtn.addEventListener('click', () => openClaimModal(c.id, c.name));
   }
 
-  // Async: load battle wins
-  sb.rpc('get_creator_battle_stats', { cid: c.id }).then(({ data, error }) => {
-    if (error) { console.warn('battle stats error', error); return; }
-    const wins = data && data.length ? Number(data[0].wins) || 0 : 0;
-    const el = document.getElementById('battleWonStat');
-    const num = document.getElementById('battleWonNum');
-    if (el && num) {
-      num.textContent = formatNum(wins);
-      el.style.display = '';
+  const now = Date.now();
+  try {
+    const history = await fetchRowsPaged(
+      SUPABASE_URL + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
+        + encodeURIComponent(c.id) + '&recorded_at=gte.'
+        + encodeURIComponent(new Date(now - 90 * 86400000).toISOString())
+        + '&order=recorded_at.asc'
+    );
+    if (!stillHere()) return;
+    const change = typeof seriesChange === 'function' && typeof filterSince === 'function' && typeof parseHistory === 'function'
+      ? seriesChange(filterSince(parseHistory(history, 'subscriber_count'), now, 30))
+      : null;
+    const growthEl = document.getElementById('subGrowth');
+    if (growthEl && change != null && typeof formatSignedCount === 'function') {
+      growthEl.className = 'cp-stat-growth ' + (change >= 0 ? 'up' : 'down');
+      growthEl.textContent = formatSignedCount(change) + ' in 30 days';
     }
-  });
+    const graphMount = document.getElementById('creator-sub-graph-mount');
+    if (graphMount && typeof subscriberGraphHtml === 'function') {
+      const paint = (days) => {
+        graphMount.innerHTML = subscriberGraphHtml(history, { now: now, esc: escHtml, rangeDays: days });
+        graphMount.querySelectorAll('[data-sub-range]').forEach((btn) => {
+          btn.addEventListener('click', () => paint(Number(btn.getAttribute('data-sub-range')) || 30));
+        });
+      };
+      paint(30);
+    }
+  } catch (e) { /* graph stays empty */ }
+
+  try {
+    const model = await loadPeerRankModel(c);
+    const mount = document.getElementById('creator-peer-rank-mount');
+    if (mount && stillHere() && typeof peerRankSectionHtml === 'function') {
+      mount.innerHTML = peerRankSectionHtml(model, escHtml);
+    }
+  } catch (e) {
+    const mount = document.getElementById('creator-peer-rank-mount');
+    if (mount && stillHere() && typeof peerRankSectionHtml === 'function') {
+      mount.innerHTML = peerRankSectionHtml({ unavailable: true }, escHtml);
+    }
+  }
+
+  try {
+    const metrics = await fetchRowsPaged(
+      SUPABASE_URL + '/rest/v1/frfc_video_metrics?select=video_id,views,likes,comments,recorded_at&creator_id=eq.'
+        + encodeURIComponent(c.id) + '&order=recorded_at.desc'
+    );
+    let videos = [];
+    try {
+      videos = await fetchRowsPaged(
+        SUPABASE_URL + '/rest/v1/frfc_videos?select=video_id,published_at,title&creator_id=eq.'
+          + encodeURIComponent(c.id) + '&order=published_at.desc'
+      );
+    } catch (e) {
+      try {
+        videos = await fetchRowsPaged(
+          SUPABASE_URL + '/rest/v1/frfc_videos?select=video_id,published_at&creator_id=eq.'
+            + encodeURIComponent(c.id) + '&order=published_at.desc'
+        );
+      } catch (e2) { videos = []; }
+    }
+    if (!stillHere()) return;
+    const titles = typeof titleMapFromSources === 'function' ? titleMapFromSources(c, videos) : {};
+    const trackedMount = document.getElementById('creator-tracked-videos-mount');
+    if (trackedMount && typeof trackedHighlights === 'function') {
+      trackedMount.innerHTML = trackedHighlightsHtml(trackedHighlights(metrics, titles), escHtml);
+    }
+    if (c.team && typeof matchdayShare === 'function') {
+      const fixtures = await fetchRowsPaged(
+        SUPABASE_URL + '/rest/v1/frfc_fixtures?select=home_team,away_team,kickoff_at&or=(home_team.eq.'
+          + encodeURIComponent(c.team) + ',away_team.eq.' + encodeURIComponent(c.team) + ')&order=kickoff_at.desc'
+      );
+      const matchMount = document.getElementById('creator-matchday-share-mount');
+      if (matchMount && stillHere()) {
+        matchMount.innerHTML = matchdayShareHtml(matchdayShare(videos, fixtures, c.team), escHtml);
+      }
+    }
+  } catch (e) { /* tracked uploads and matchday stay hidden */ }
+
+  try {
+    const { data, error } = await sb.rpc('get_creator_battle_stats', { cid: c.id });
+    if (!error && stillHere() && typeof battleRecord === 'function') {
+      const row = data && data.length ? data[0] : null;
+      const mount = document.getElementById('creator-battle-record-mount');
+      if (mount) mount.innerHTML = battleRecordHtml(battleRecord(row && row.wins, row && row.losses), escHtml);
+    }
+  } catch (e) { /* hide when the record cannot be loaded */ }
+
+  try {
+    const views = await fetchRowsPaged(
+      SUPABASE_URL + '/rest/v1/frfc_channel_view_history?select=view_count,recorded_at&creator_id=eq.'
+        + encodeURIComponent(c.id) + '&recorded_at=gte.'
+        + encodeURIComponent(new Date(now - 28 * 86400000).toISOString())
+        + '&order=recorded_at.asc'
+    );
+    const viewsMount = document.getElementById('creator-views-graph-mount');
+    if (viewsMount && stillHere() && typeof channelViewsGraphHtml === 'function') {
+      viewsMount.innerHTML = channelViewsGraphHtml(views, { now: now, esc: escHtml });
+    }
+  } catch (e) { /* missing table hides the graph */ }
+
+  const referralMount = document.getElementById('creator-referral-mount');
+  if (!referralMount || typeof shouldRequestReferralClicks !== 'function') return;
+  if (!shouldRequestReferralClicks(currentUser && currentUser.id, c.claimedBy)) {
+    referralMount.innerHTML = '';
+    return;
+  }
+  referralMount.innerHTML = '<section class="stats-referrals" aria-label="Referral clicks"><h3>Referral clicks</h3><p class="stats-referrals-note">Loading the clicks sent to your channel…</p></section>';
+  const clicks = await fetchOwnerReferralClicks(c.id);
+  if (!stillHere()) return;
+  const liveMount = document.getElementById('creator-referral-mount');
+  if (!liveMount) return;
+  if (!clicks.ok) {
+    liveMount.innerHTML = clicks.pending
+      ? '<section class="stats-referrals" aria-label="Referral clicks"><h3>Referral clicks</h3><p class="stats-referrals-note">Referral clicks are not available until the database migration is applied. No click totals are shown.</p></section>'
+      : '';
+    return;
+  }
+  if (typeof referralClicksHtml === 'function') liveMount.innerHTML = referralClicksHtml(clicks.rows, escHtml);
 }
 
 

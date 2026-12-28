@@ -940,7 +940,7 @@ img.review-avatar{background:var(--bg-hover)}
 .rk-table-wrap{overflow-x:auto}
 .rk-scroll-fade{position:absolute;top:0;right:0;bottom:0;width:36px;pointer-events:none;background:linear-gradient(to right,transparent,var(--bg-card));opacity:0;transition:opacity .15s}
 .rk-scroll-fade.visible{opacity:1}
-.rk-row{display:grid;grid-template-columns:56px 48px minmax(160px,1fr) repeat(6,92px) 16px;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border-soft);text-decoration:none;color:var(--text);transition:background .15s;min-width:1000px}
+.rk-row{display:grid;grid-template-columns:56px 48px minmax(160px,1fr) 118px repeat(5,92px) 16px;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border-soft);text-decoration:none;color:var(--text);transition:background .15s;min-width:1026px}
 .rk-row:last-child{border-bottom:none}
 .rk-row:hover{background:var(--bg-hover)}
 .rk-rank{display:flex;align-items:center;justify-content:center;gap:4px;height:36px;border-radius:var(--radius-sm);font-size:var(--fs-md);font-weight:800;color:var(--text-muted);background:var(--bg-hover);letter-spacing:-.02em;padding:0 6px;font-variant-numeric:tabular-nums}
@@ -953,7 +953,7 @@ img.review-avatar{background:var(--bg-hover)}
 .rk-row--top3 .rk-rank{background:linear-gradient(135deg,#E8A87C,#CD7F32);color:#5C3317;box-shadow:inset 0 0 0 1px rgba(205,127,50,.4)}
 .rk-avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--bg-hover)}
 /* Live-status dot on the avatar's bottom-right corner — only on rankings. */
-.rk-row--live .av-wrap::after{content:'';position:absolute;bottom:-1px;right:-1px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid var(--bg-card);animation:pulse-live 1.8s infinite}
+.rk-row--live .av-wrap::after{content:'';position:absolute;top:-1px;right:-1px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid var(--bg-card);animation:pulse-live 1.8s infinite}
 .rk-info{min-width:0}
 .rk-name{font-weight:700;font-size:var(--fs-md);display:flex;align-items:center;gap:6px;min-width:0}
 .rk-verified{color:var(--blue);font-size:var(--fs-base);flex-shrink:0}
@@ -970,8 +970,8 @@ img.review-avatar{background:var(--bg-hover)}
 .rk-col--subs{font-size:var(--fs-md);font-weight:800;color:var(--navy)}
 .rk-header-row{cursor:default;padding-top:10px;padding-bottom:10px;position:sticky;top:0;background:var(--bg-card);z-index:1;border-bottom:2px solid var(--border)}
 .rk-header-row:hover{background:var(--bg-card)}
-.rk-header-cols{grid-column:span 6;display:grid;grid-template-columns:repeat(6,92px);gap:14px}
-.rk-sort-btn{background:none;border:none;padding:0;margin:0;font:inherit;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);text-align:right;cursor:pointer;transition:color .15s;white-space:normal;line-height:1.2}
+.rk-header-cols{grid-column:span 6;display:grid;grid-template-columns:118px repeat(5,92px);gap:14px;align-items:center}
+.rk-sort-btn{background:none;border:none;padding:0;margin:0;font:inherit;font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);text-align:right;cursor:pointer;transition:color .15s;white-space:nowrap;line-height:1.2}
 .rk-sort-btn:hover{color:var(--text)}
 .rk-sort-btn--active{color:var(--navy)}
 .rk-sort-arrow{font-size:var(--fs-xs)}
@@ -1549,9 +1549,3 @@ body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"],body:has
 body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"] .cp-stat-label,body:has(#rank-by-views:checked) .cp-stat-card--rank[for="rank-by-views"] .cp-stat-label,body:has(#rank-by-videos:checked) .cp-stat-card--rank[for="rank-by-videos"] .cp-stat-label{color:rgba(255,255,255,.55)}
 body:has(#rank-by-subs:checked) .cp-stat-card--rank[for="rank-by-subs"] .cp-stat-num,body:has(#rank-by-views:checked) .cp-stat-card--rank[for="rank-by-views"] .cp-stat-num,body:has(#rank-by-videos:checked) .cp-stat-card--rank[for="rank-by-videos"] .cp-stat-num{color:#fff}
 .stats-card #rank-by-subs:checked~.rank-head [for="rank-by-subs"],.stats-card #rank-by-views:checked~.rank-head [for="rank-by-views"],.stats-card #rank-by-videos:checked~.rank-head [for="rank-by-videos"]{background:var(--yellow);color:var(--navy);border-color:var(--yellow)}
-
-/* Club hub table: the name link covers the row, the YouTube button sits above it */
-.rk-row--hub{position:relative}
-.rk-cover{color:inherit;text-decoration:none}
-.rk-cover::after{content:'';position:absolute;inset:0}
-.rk-row--hub .rk-yt{position:relative;z-index:1;display:inline-block;margin-top:4px}

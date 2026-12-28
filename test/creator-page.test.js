@@ -93,6 +93,9 @@ test('battle record hides when there are no battles', () => {
   const record = page.battleRecord(3, 1);
   assert.equal(record.winRate, 0.75);
   const html = page.battleRecordHtml(record);
+  assert.match(html, /cp-battle-icon--wins/);
+  assert.match(html, /cp-battle-icon--losses/);
+  assert.match(html, /stroke-dasharray="\d+ 100"/);
   assert.match(html, /Wins/);
   assert.match(html, />3</);
   assert.match(html, />1</);

@@ -276,16 +276,31 @@ function battleRecord(wins, losses) {
   return { wins: w, losses: l, total: total, winRate: w / total };
 }
 
+function battleIcon(kind, paths) {
+  return '<svg class="cp-battle-icon cp-battle-icon--' + kind + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
+
+// The ring fills to the win rate. pathLength makes the dash a percentage.
+function winRateRing(pct) {
+  return battleIcon('rate', '<circle cx="12" cy="12" r="9" stroke-opacity=".18" stroke-width="3.5"/>'
+    + (pct > 0 ? '<circle cx="12" cy="12" r="9" stroke-width="3.5" pathLength="100" stroke-dasharray="' + pct + ' 100" transform="rotate(-90 12 12)"/>' : ''));
+}
+
 function battleRecordHtml(record, esc) {
   const e = typeof esc === 'function' ? esc : defaultEsc;
   if (!record) return '';
   const pct = Math.round(record.winRate * 100);
+  const trophy = battleIcon('wins', '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13v4M8.5 20h7M10 17h4v3h-4z"/>');
+  const cross = battleIcon('losses', '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>');
+  function tile(icon, label, value) {
+    return '<div class="cp-battle-tile">' + icon + '<div class="cp-stat-label">' + label + '</div><div class="cp-stat-num">' + e(value) + '</div></div>';
+  }
   return '<section class="cp-section-card" id="creator-battle-record" aria-label="Battle record">'
-    + '<div class="cp-section-head"><span class="cp-section-label">Creator Battle record</span></div>'
+    + '<div class="cp-section-head"><span class="cp-section-label"><img class="cp-battle-badge" src="/img/icons/creator-battle.png" alt="" width="28" height="28">Creator Battle record</span></div>'
     + '<div class="cp-battle-grid">'
-    + '<div><div class="cp-stat-label">Wins</div><div class="cp-stat-num">' + e(formatCount(record.wins)) + '</div></div>'
-    + '<div><div class="cp-stat-label">Losses</div><div class="cp-stat-num">' + e(formatCount(record.losses)) + '</div></div>'
-    + '<div><div class="cp-stat-label">Win rate</div><div class="cp-stat-num">' + e(String(pct)) + '%</div></div>'
+    + tile(trophy, 'Wins', formatCount(record.wins))
+    + tile(cross, 'Losses', formatCount(record.losses))
+    + tile(winRateRing(pct), 'Win rate', pct + '%')
     + '</div>'
     + '<p class="cp-graph-note">' + e(String(record.total)) + ' recorded battles on FanReactionsFC.</p>'
     + '</section>';

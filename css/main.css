@@ -463,6 +463,12 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-highlight-kicker{flex:0 0 118px;display:inline-block;min-width:118px;font-weight:700;color:var(--text-muted);text-transform:uppercase;font-size:var(--fs-xs);letter-spacing:.04em}
 @media(max-width:600px){.cp-highlight-list li{flex-wrap:wrap;gap:6px 10px}.cp-highlight-kicker{flex-basis:100%}.cp-highlight-thumb{flex-basis:96px}.cp-highlight-text{flex:1}}
 .cp-battle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px 18px 4px}
+.cp-battle-tile{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--bg-hover);border-radius:12px;padding:14px 8px}
+.cp-battle-icon{width:36px;height:36px}
+.cp-battle-icon--wins{color:#C99700}
+.cp-battle-icon--losses{color:var(--red)}
+.cp-battle-icon--rate{color:var(--navy)}
+.cp-battle-badge{width:28px;height:28px;object-fit:contain}
 .cp-claim-card{padding-bottom:16px}
 .cp-claim-card .btn{margin:0 18px}
 #creator-peer-rank-mount .stats-peers,
@@ -483,7 +489,6 @@ aside.studio-promo a.btn-primary,aside.studio-promo a.btn-primary:hover{color:va
 .cp-main .stats-footnote{margin:0 18px 16px;color:var(--text-muted);font-size:var(--fs-sm)}
 .cp-main .stats-referrals{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px}
 @media(max-width:720px){
-  .cp-battle-grid{grid-template-columns:1fr}
   #creator-peer-rank .stats-peers-metrics,.cp-main .stats-peers-metrics{grid-template-columns:repeat(2,1fr)}
 }
 

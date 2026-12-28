@@ -151,6 +151,99 @@ test('a creator with no bio, club, or video still renders a sentence', async () 
   }
 });
 
+test('a long bio is shortened onto the lead instead of being dropped', () => {
+  const bio = 'Wolves watchalongs and match reactions from Molineux, with transfer talk and post-match analysis every week of the season and beyond.';
+  const creator = {
+    name: 'Harry Mansell',
+    team: 'Wolves',
+    subscriber_count: 120000,
+    description: bio,
+  };
+  const lead = 'Harry Mansell is a Wolves football YouTuber with 120.0K subscribers.';
+  const description = seo.creatorSeoDescription(creator);
+  assert.ok((lead + ' ' + bio).length > seo.CREATOR_META_MAX);
+  assert.ok(description.startsWith(lead + ' '), description);
+  assert.notEqual(description, lead);
+  assert.ok(description.endsWith('…'), description);
+  assert.ok(description.length <= seo.CREATOR_META_MAX, description.length + ' ' + description);
+  const snippet = description.slice(lead.length + 1, -1);
+  assert.ok(snippet.length >= 20, snippet);
+  assert.equal(bio.startsWith(snippet), true);
+  const boundary = bio[snippet.length];
+  assert.ok(boundary === undefined || /[\s.,;:–-]/.test(boundary), boundary);
+
+  const same = seo.creatorSeoDescription({ ...creator, bio: creator.description, description: undefined });
+  assert.equal(same, description);
+});
+
+test('the bio is left off only when the lead leaves no room for a snippet', () => {
+  const name = 'X'.repeat(100);
+  const bio = 'A long biography that would otherwise be worth showing on the profile.';
+  const description = seo.creatorSeoDescription({
+    name,
+    team: 'Borussia Dortmund',
+    subscriber_count: 1500000,
+    description: bio,
+  });
+  assert.ok(description.length <= seo.CREATOR_META_MAX, description.length + ' ' + description);
+  assert.equal(description.includes(bio.slice(0, 12)), false);
+  assert.match(description, new RegExp('^' + name));
+  assert.doesNotMatch(description, /…$/);
+});
+
+test('creator-og meta uses the shortened bio', async () => {
+  const { handler } = require('../netlify/functions/creator-og.js');
+  const prev = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+  const bio = 'Wolves watchalongs and match reactions from Molineux, with transfer talk and post-match analysis every week of the season and beyond.';
+  const origFetch = global.fetch;
+  global.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('team=eq')) return { ok: true, json: async () => [] };
+    if (u.includes('frfc_streamers')) {
+      return {
+        ok: true,
+        json: async () => [{
+          name: 'Harry Mansell',
+          slug: 'harry-mansell',
+          team: 'Wolves',
+          description: bio,
+          subscriber_count: 120000,
+        }],
+      };
+    }
+    return { ok: true, json: async () => [] };
+  };
+  try {
+    await withCwd(async () => {
+      const res = await handler({ path: '/creators/harry-mansell' });
+      const expected = seo.creatorSeoDescription({
+        name: 'Harry Mansell',
+        team: 'Wolves',
+        subscriber_count: 120000,
+        description: bio,
+      });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.includes('<meta name="description" content="' + expected + '">'), true);
+      assert.equal(res.body.includes('<meta property="og:description" content="' + expected + '">'), true);
+      assert.match(res.body, /<p class="cp-hero-desc">[^<]*Molineux/);
+      assert.ok(expected.length <= 155, expected.length);
+      assert.notEqual(expected, 'Harry Mansell is a Wolves football YouTuber with 120.0K subscribers.');
+    });
+  } finally {
+    global.fetch = origFetch;
+    if (prev === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prev;
+  }
+});
+
+test('app.js and creator-og.js both call creatorSeoDescription', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const og = fs.readFileSync(path.join(__dirname, '..', 'netlify', 'functions', 'creator-og.js'), 'utf8');
+  assert.match(app, /creatorSeoDescription\(c\)/);
+  assert.match(og, /creatorSeoDescription\(creator\)/);
+});
+
 test('the profile script is loaded before app.js', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const seoAt = html.indexOf('/js/lib/creator-seo.js');

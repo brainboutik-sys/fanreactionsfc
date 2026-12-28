@@ -287,21 +287,15 @@ async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
             const pageRows = await readRows(`${supabaseUrl}/rest/v1/frfc_video_metrics?${query}`, headers);
             if (pageRows.ok) metrics.push.apply(metrics, pageRows.rows);
           }
-          const weekSince = new Date(now - 45 * page.DAY_MS).toISOString();
-          const weekHistory = await readRows(
-            `${supabaseUrl}/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.${encodeURIComponent(id)}&recorded_at=gte.${encodeURIComponent(weekSince)}&order=recorded_at.asc`,
-            headers
-          );
           model = peer.buildPeerRank({
             creator: creator,
             directory: directory.ok ? directory.rows : [],
             metrics: metrics,
-            history: weekHistory.ok ? weekHistory.rows : [],
             now: now,
           });
         }
         const everyone = await readAllRows(
-          `${supabaseUrl}/rest/v1/frfc_streamers?select=team,league,subscriber_count,total_view_count,video_count&order=id.asc`,
+          `${supabaseUrl}/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc`,
           headers
         );
         model = peer.addSiteRanks(model, creator, everyone.ok ? everyone.rows : []);

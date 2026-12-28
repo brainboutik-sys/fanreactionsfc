@@ -2277,7 +2277,7 @@ async function renderProfile(slug) {
     <!-- ── Main Content ────────────────────────────────────────────────────── -->
     <div class="container cp-body">
       <div class="cp-main">
-        <div id="creator-peer-rank-mount"></div>
+        <div id="creator-peer-rank-mount">${initialPeerRankHtml(c)}</div>
         <div id="creator-views-graph-mount"></div>
         <div id="creator-tracked-videos-mount"></div>
         <div id="creator-battle-record-mount"></div>
@@ -2421,6 +2421,7 @@ async function hydrateCreatorProfileExtras(c, slug) {
     const mount = document.getElementById('creator-peer-rank-mount');
     if (mount && stillHere() && typeof peerRankSectionHtml === 'function') {
       mount.innerHTML = peerRankSectionHtml(model, escHtml);
+      restoreRankChoice();
     }
   } catch (e) {
     const mount = document.getElementById('creator-peer-rank-mount');
@@ -2561,6 +2562,22 @@ function statsUploadsHTML(uploads) {
     </a>`).join('')}</div>`;
 }
 
+// The visitor's choice of measure, kept while the page redraws itself.
+let rankChoice = { path: '', id: '' };
+function noteRankChoice(input) {
+  if (input) rankChoice = { path: location.pathname, id: input.id };
+}
+function restoreRankChoice() {
+  if (rankChoice.path !== location.pathname) return;
+  const input = document.getElementById(rankChoice.id);
+  if (input) input.checked = true;
+}
+// A tab picked on the server-rendered page before this script ran.
+noteRankChoice(document.querySelector('.rank-by-input:checked:not(#rank-by-subs)'));
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.classList && e.target.classList.contains('rank-by-input')) noteRankChoice(e.target);
+});
+
 function initialPeerRankHtml(c) {
   if (typeof buildPeerRank !== 'function' || typeof peerRankSectionHtml !== 'function') {
     return '<section class="stats-peers" id="creator-peer-rank" aria-label="Peer rank"><h3 class="stats-uploads-title">Peer rank</h3><p class="stats-footnote">Peer rank could not be loaded.</p></section>';
@@ -2572,7 +2589,6 @@ function initialPeerRankHtml(c) {
     history: [],
     now: Date.now(),
     viewsPending: true,
-    weekPending: true,
   });
   return peerRankSectionHtml(addSiteRanks(model, c, creators), escHtml);
 }
@@ -2646,17 +2662,10 @@ async function loadClubPeerRank(creator) {
       metrics.push.apply(metrics, page);
     }
   }
-  const historySince = new Date(now - 45 * 86400000).toISOString();
-  const history = await fetchRowsPaged(
-    SUPABASE_URL + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
-      + encodeURIComponent(creator.id) + '&recorded_at=gte.' + encodeURIComponent(historySince)
-      + '&order=recorded_at.asc'
-  );
   return buildPeerRank({
     creator: { id: creator.id, team: creator.team, subscriber_count: creator.subscriberCount },
     directory: directory,
     metrics: metrics,
-    history: history,
     now: now,
   });
 }
@@ -2699,6 +2708,7 @@ async function hydrateCreatorStatsExtras(c, slug) {
     const slot = document.getElementById('creator-peer-rank');
     if (slot && stillHere() && typeof peerRankSectionHtml === 'function') {
       slot.outerHTML = peerRankSectionHtml(model, escHtml);
+      restoreRankChoice();
     }
   } catch (e) {
     const slot = document.getElementById('creator-peer-rank');
@@ -2854,6 +2864,7 @@ async function renderCreatorStats(slug) {
     </div>
     ${renderFooter()}`;
 
+  restoreRankChoice();
   hydrateCreatorStatsExtras(c, slug);
   const uploads = await loadRecentUploads(c);
   const slot = document.getElementById('statsUploads');
@@ -3184,7 +3195,7 @@ async function renderClubHub(club) {
           <div class="sc-head">
             <h2 class="hub-h2">${escHtml(rankedHeading)}</h2>
           </div>
-          <div class="sc-body--tight">${rkTableHTML()}</div>
+          <div class="sc-body--tight">${rkTableHTML()}${rkAboutHTML(organic, club)}</div>
         </div>
       </section>` : `
       <div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px" onclick="event.preventDefault();navigate('/submit')">Suggest a Creator</a></div>`}
@@ -3241,7 +3252,6 @@ function renderClubPage(club) {
 
   const clubLeague = getLeague(club);
   const leagueInfo = LEAGUES.find(l => l.name === clubLeague);
-  const clubUrl = clubPath(club);
   const liveBanner = clubLiveBannerFor(club, clubCreators, [], new Date());
 
   updatePageMeta(
@@ -3294,7 +3304,7 @@ function renderClubPage(club) {
           <div class="sc-head-title">${crestImg(club, 'crest-sm')} Creators</div>
         </div>
         <div class="sc-body--tight">
-          ${clubCreators.length ? rkTableHTML() :
+          ${clubCreators.length ? rkTableHTML() + rkAboutHTML(clubCreators, club) :
             `<div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px">Suggest a Creator</a></div>`}
         </div>
       </div>
@@ -3515,6 +3525,19 @@ function rkRowsHTML() {
   }).join('');
 }
 
+// Description, format, country and upload frequency, folded under the table so
+// the list stays clean and the page keeps the text.
+function rkAboutHTML(list, club) {
+  const items = list.map((c) => {
+    const freq = c.uploadFrequency && c.uploadFrequency !== 'Unknown' && c.uploadFrequency !== 'Inactive' ? c.uploadFrequency : '';
+    const facts = [countryName(c.channelCountry), freq, (c.contentTypes || []).slice(0, 4).join(', ')].filter(Boolean).join(' · ');
+    const blurb = hubOneSentence(c.description);
+    if (!facts && !blurb) return '';
+    return `<li><a href="${creatorLink(c)}">${escHtml(c.name)}</a>${facts ? ` <span class="rk-about-facts">${escHtml(facts)}</span>` : ''}${blurb ? `<p>${escHtml(blurb)}</p>` : ''}</li>`;
+  }).join('');
+  return items ? `<details class="rk-about"><summary>About these ${escHtml(club)} creators</summary><ul>${items}</ul></details>` : '';
+}
+
 function rkHeaderHTML() {
   return RK_COLS.map(col => {
     const active = rkSortField === col.key;
@@ -3549,6 +3572,7 @@ function rkSetRanked(list) {
 
 function rkTableHTML() {
   return `
+      <p class="rk-swipe-hint">Swipe the table for videos, views and battles &rarr;</p>
       <div class="rk-table-outer">
         <div class="rankings-card rk-table-wrap" id="rkTableWrap" style="border:none;border-radius:0;box-shadow:none">
           <div class="rk-row rk-header-row">

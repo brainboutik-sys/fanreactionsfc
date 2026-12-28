@@ -189,6 +189,7 @@ test('creator prerender puts the 30-day change in HTML and hides owner clicks', 
       return { ok: false, status: 404, json: async () => ({ code: 'PGRST205' }) };
     }
     if (u.includes('team=eq')) return { ok: true, json: async () => [] };
+    if (u.includes('order=team.asc')) return { ok: true, json: async () => [{ slug: 'harry-mansell', team: 'Wolves', subscriber_count: 50000 }].concat(Array.from({ length: 5 }, (_, i) => ({ slug: 'peer-' + i, team: 'Wolves', subscriber_count: i < 1 ? 50000 + 1000 : 1 }))) };
     if (u.includes('frfc_streamers')) {
       return {
         ok: true,

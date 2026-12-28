@@ -1498,7 +1498,8 @@ body.sww-dragging .sww-iframe-overlay{display:block}
 .stats-footnote,.stats-empty{font-size:var(--fs-sm);color:rgba(255,255,255,.65);margin:14px 0 0}
 .stats-peers{margin-top:18px}
 .stats-peers-metrics{grid-template-columns:1fr 1fr}
-.stats-metric-icon{display:block;width:28px;height:28px;object-fit:contain;margin-bottom:8px}
+.stats-metric-icon{display:block;width:28px;height:28px;object-fit:contain;margin-bottom:8px;color:var(--navy)}
+.stats-card #creator-peer-rank .stats-footnote{color:rgba(255,255,255,.75)}
 .stats-peers-metrics .stats-metric-num{font-size:var(--fs-2xl)}
 .stats-metric-note{font-size:var(--fs-sm);color:rgba(255,255,255,.72);margin:8px 0 0;line-height:1.35}
 .stats-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}

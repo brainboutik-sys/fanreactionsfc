@@ -43,6 +43,8 @@
   included_files = ["index.html"]
 [functions."private-pages"]
   included_files = ["index.html"]
+[functions."contact"]
+  included_files = ["index.html"]
 
 # ── Scheduled functions ──────────────────────────────────────────────────
 # Baseline live-check: every 30 minutes — safety net for anything the
@@ -99,13 +101,14 @@ schedule = "0 8 * * 1"
 
 # Trailing-slash variants for SPA-only routes. These do NOT 301 to the
 # bare path: confirmed live (deploy preview for this exact change) that
-# a 301-to-self chain here — /contact/ → /contact, etc. — reproduces the
-# same self-redirect bug /rankings had. Same fix as /rankings/, /discover/,
-# /news/, /become-a-creator/ below: rewrite straight to the final target,
-# same as the bare path, with force=true.
+# a 301-to-self chain here — /newsletter/preferences/ → /newsletter/preferences,
+# etc. — reproduces the same self-redirect bug /rankings had. Same fix as
+# /rankings/, /discover/, /news/, /become-a-creator/ below: rewrite straight
+# to the final target, same as the bare path, with force=true.
+# /contact/ is prerendered; the function 301s the slash to /contact.
 [[redirects]]
   from = "/contact/"
-  to = "/index.html"
+  to = "/.netlify/functions/contact"
   status = 200
   force = true
 [[redirects]]
@@ -305,14 +308,14 @@ schedule = "0 8 * * 1"
 # and signed-in pages keep working. Everything else is a real HTTP 404
 # (see not-found.js). Files in publish/ are served first by Netlify.
 #
-# force = true on contact/terms: confirmed live these routes 301'd to
-# themselves without it — the same Asset pretty-URL trap /rankings had.
-# /privacy, /cookies, and /terms are prerendered. /account and /admin are a
-# noindex shell (private-pages.js) so the SPA can still boot for a
-# signed-in visitor. force = true so that shell wins over index.html.
+# /contact, /privacy, /cookies, and /terms are prerendered. /account and
+# /admin are a noindex shell (private-pages.js) so the SPA can still boot
+# for a signed-in visitor. force = true so that document wins over
+# index.html. /contact used to rewrite to the homepage shell, which made
+# the sitemap URL a duplicate of /.
 [[redirects]]
   from = "/contact"
-  to = "/index.html"
+  to = "/.netlify/functions/contact"
   status = 200
   force = true
 [[redirects]]

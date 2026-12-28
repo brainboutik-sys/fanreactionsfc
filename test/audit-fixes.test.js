@@ -56,6 +56,7 @@ test('shared head and prerendered pages include og:site_name and twitter:title',
     ['../netlify/functions/news.js', { path: '/news' }, /FanReactionsFC News/],
     ['../netlify/functions/tools.js', { path: '/tools' }, /Tools \| FanReactionsFC/],
     ['../netlify/functions/submit.js', { path: '/submit' }, /Submit a Creator \| FanReactionsFC/],
+    ['../netlify/functions/contact.js', { path: '/contact' }, /Contact Us \| FanReactionsFC/],
     ['../netlify/functions/club-og.js', { path: '/clubs/arsenal' }, /Best Arsenal Fan YouTubers/],
     ['../netlify/functions/become-a-creator.js', { path: '/become-a-creator' }, /FanReactionsFC/],
     ['../netlify/functions/streamwall.js', { path: '/streamwall' }, /Streamwall/],
@@ -300,11 +301,13 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
 
 test('netlify.toml prerenders legal pages, noindexes private pages, and caches hashed assets only', () => {
   assert.match(toml, /command = "node netlify\/fingerprint-assets\.js"/);
+  assert.match(toml, /from = "\/contact"\s+to = "\/\.netlify\/functions\/contact"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/privacy"\s+to = "\/\.netlify\/functions\/privacy"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/cookies"\s+to = "\/\.netlify\/functions\/cookies"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/terms"\s+to = "\/\.netlify\/functions\/terms"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/account"\s+to = "\/\.netlify\/functions\/private-pages"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/admin"\s+to = "\/\.netlify\/functions\/private-pages"\s+status = 200\s+force = true/);
+  assert.doesNotMatch(toml, /from = "\/contact"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/privacy"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/cookies"\s+to = "\/index\.html"/);
   assert.doesNotMatch(toml, /from = "\/terms"\s+to = "\/index\.html"/);

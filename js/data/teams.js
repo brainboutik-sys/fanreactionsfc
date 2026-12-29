@@ -196,3 +196,8 @@ const TEAM_COLORS = {
   'QPR':['#1D5BA4','#FFFFFF'],'Swansea':['#000000','#FFFFFF'],'West Brom':['#122F67','#FFFFFF'],
   'Multi-Club / Other':['#F6BE06','#061A5D']
 };
+
+// Server renderers read the same crests and leagues.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { LEAGUES: LEAGUES, TEAM_CRESTS: TEAM_CRESTS, TEAM_TO_LEAGUE: TEAM_TO_LEAGUE };
+}

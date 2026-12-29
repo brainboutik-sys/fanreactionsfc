@@ -13,7 +13,7 @@
      js/lib/club-live-banner.js → clubLiveBannerHtml(); CLUB_LIVE_BANNER_ENABLED
      js/lib/article-poll.js → articlePollSectionHtml(); ARTICLE_POLL_ENABLED
      js/lib/peer-rank.js → buildPeerRank(), peerRankSectionHtml(); referral clicks stay on the owner RPC
-     js/lib/creator-page.js → subscriber graph, tracked uploads, battle record, matchday share, claim prompt
+     js/lib/creator-page.js → 30-day change, tracked uploads, battle record, matchday share, claim prompt
      js/app.js         → THIS FILE: the globals + helpers everything else uses
      js/community.js   → Feature Requests module (calls app.js core at runtime)
      js/generator.js   → window.Gen (description generator)
@@ -2246,20 +2246,20 @@ async function renderProfile(slug) {
       <div class="container">
         <div class="cp-stat-cards">
           ${c.subscriberCount ? `
-          <div class="cp-stat-card cp-stat-card--primary">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-subs">
             <div class="cp-stat-label">Subscribers</div>
             <div class="cp-stat-num">${formatNum(c.subscriberCount)}<span id="subGrowth" class="cp-stat-growth"></span></div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.totalViews ? `
-          <div class="cp-stat-card">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-views">
             <div class="cp-stat-label">Total Views</div>
             <div class="cp-stat-num">${formatNum(c.totalViews)}</div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.videoCount ? `
-          <div class="cp-stat-card">
+          <label class="cp-stat-card cp-stat-card--rank" for="rank-by-videos">
             <div class="cp-stat-label">Videos</div>
             <div class="cp-stat-num">${formatNum(c.videoCount)}</div>
-          </div>` : ''}
+          </label>` : ''}
           ${c.uploadFrequency && c.uploadFrequency !== 'Unknown' ? `
           <div class="cp-stat-card">
             <div class="cp-stat-label">Upload Freq.</div>
@@ -2277,8 +2277,7 @@ async function renderProfile(slug) {
     <!-- ── Main Content ────────────────────────────────────────────────────── -->
     <div class="container cp-body">
       <div class="cp-main">
-        <div id="creator-peer-rank-mount"></div>
-        <div id="creator-sub-graph-mount"></div>
+        <div id="creator-peer-rank-mount">${initialPeerRankHtml(c)}</div>
         <div id="creator-views-graph-mount"></div>
         <div id="creator-tracked-videos-mount"></div>
         <div id="creator-battle-record-mount"></div>
@@ -2403,7 +2402,7 @@ async function hydrateCreatorProfileExtras(c, slug) {
     const history = await fetchRowsPaged(
       SUPABASE_URL + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
         + encodeURIComponent(c.id) + '&recorded_at=gte.'
-        + encodeURIComponent(new Date(now - 90 * 86400000).toISOString())
+        + encodeURIComponent(new Date(now - 30 * 86400000).toISOString())
         + '&order=recorded_at.asc'
     );
     if (!stillHere()) return;
@@ -2415,23 +2414,14 @@ async function hydrateCreatorProfileExtras(c, slug) {
       growthEl.className = 'cp-stat-growth ' + (change >= 0 ? 'up' : 'down');
       growthEl.textContent = formatSignedCount(change) + ' in 30 days';
     }
-    const graphMount = document.getElementById('creator-sub-graph-mount');
-    if (graphMount && typeof subscriberGraphHtml === 'function') {
-      const paint = (days) => {
-        graphMount.innerHTML = subscriberGraphHtml(history, { now: now, esc: escHtml, rangeDays: days });
-        graphMount.querySelectorAll('[data-sub-range]').forEach((btn) => {
-          btn.addEventListener('click', () => paint(Number(btn.getAttribute('data-sub-range')) || 30));
-        });
-      };
-      paint(30);
-    }
-  } catch (e) { /* graph stays empty */ }
+  } catch (e) { /* the 30-day figure stays blank */ }
 
   try {
     const model = await loadPeerRankModel(c);
     const mount = document.getElementById('creator-peer-rank-mount');
     if (mount && stillHere() && typeof peerRankSectionHtml === 'function') {
       mount.innerHTML = peerRankSectionHtml(model, escHtml);
+      restoreRankChoice();
     }
   } catch (e) {
     const mount = document.getElementById('creator-peer-rank-mount');
@@ -2572,6 +2562,22 @@ function statsUploadsHTML(uploads) {
     </a>`).join('')}</div>`;
 }
 
+// The visitor's choice of measure, kept while the page redraws itself.
+let rankChoice = { path: '', id: '' };
+function noteRankChoice(input) {
+  if (input) rankChoice = { path: location.pathname, id: input.id };
+}
+function restoreRankChoice() {
+  if (rankChoice.path !== location.pathname) return;
+  const input = document.getElementById(rankChoice.id);
+  if (input) input.checked = true;
+}
+// A tab picked on the server-rendered page before this script ran.
+noteRankChoice(document.querySelector('.rank-by-input:checked:not(#rank-by-subs)'));
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.classList && e.target.classList.contains('rank-by-input')) noteRankChoice(e.target);
+});
+
 function initialPeerRankHtml(c) {
   if (typeof buildPeerRank !== 'function' || typeof peerRankSectionHtml !== 'function') {
     return '<section class="stats-peers" id="creator-peer-rank" aria-label="Peer rank"><h3 class="stats-uploads-title">Peer rank</h3><p class="stats-footnote">Peer rank could not be loaded.</p></section>';
@@ -2583,9 +2589,8 @@ function initialPeerRankHtml(c) {
     history: [],
     now: Date.now(),
     viewsPending: true,
-    weekPending: true,
   });
-  return peerRankSectionHtml(model, escHtml);
+  return peerRankSectionHtml(addSiteRanks(model, c, creators), escHtml);
 }
 
 let statsHydrateGen = 0;
@@ -2615,6 +2620,11 @@ async function fetchRowsPaged(url) {
 }
 
 async function loadPeerRankModel(creator) {
+  const model = await loadClubPeerRank(creator);
+  return typeof addSiteRanks === 'function' ? addSiteRanks(model, creator, creators) : model;
+}
+
+async function loadClubPeerRank(creator) {
   if (typeof buildPeerRank !== 'function') return { unavailable: true };
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/frfc_creator_peer_rank', {
@@ -2652,17 +2662,10 @@ async function loadPeerRankModel(creator) {
       metrics.push.apply(metrics, page);
     }
   }
-  const historySince = new Date(now - 45 * 86400000).toISOString();
-  const history = await fetchRowsPaged(
-    SUPABASE_URL + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
-      + encodeURIComponent(creator.id) + '&recorded_at=gte.' + encodeURIComponent(historySince)
-      + '&order=recorded_at.asc'
-  );
   return buildPeerRank({
     creator: { id: creator.id, team: creator.team, subscriber_count: creator.subscriberCount },
     directory: directory,
     metrics: metrics,
-    history: history,
     now: now,
   });
 }
@@ -2705,6 +2708,7 @@ async function hydrateCreatorStatsExtras(c, slug) {
     const slot = document.getElementById('creator-peer-rank');
     if (slot && stillHere() && typeof peerRankSectionHtml === 'function') {
       slot.outerHTML = peerRankSectionHtml(model, escHtml);
+      restoreRankChoice();
     }
   } catch (e) {
     const slot = document.getElementById('creator-peer-rank');
@@ -2860,6 +2864,7 @@ async function renderCreatorStats(slug) {
     </div>
     ${renderFooter()}`;
 
+  restoreRankChoice();
   hydrateCreatorStatsExtras(c, slug);
   const uploads = await loadRecentUploads(c);
   const slot = document.getElementById('statsUploads');
@@ -3015,41 +3020,6 @@ function hubOneSentence(description) {
   return sentence.slice(0, 177).trim() + '…';
 }
 
-function hubCreatorCard(c, rank, club, inMatchWindow) {
-  const subsStr = c.subscriberCount ? formatNum(c.subscriberCount) + ' subscribers' : '';
-  const freqStr = c.uploadFrequency && c.uploadFrequency !== 'Unknown' && c.uploadFrequency !== 'Inactive' ? c.uploadFrequency : '';
-  const synced = c.lastYoutubeSync ? new Date(c.lastYoutubeSync).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
-  const types = (c.contentTypes || []).slice(0, 4);
-  const blurb = hubOneSentence(c.description);
-  const country = countryName(c.channelCountry);
-  const hubCta = (typeof hubYoutubeCta === 'function')
-    ? hubYoutubeCta(c, { inMatchWindow: !!inMatchWindow })
-    : (c.channel && /^https?:\/\//i.test(c.channel) ? { href: c.channel, linkType: 'channel', label: 'YouTube' } : null);
-  const yt = hubCta
-    ? `<a class="hub-yt" href="${escHtml(hubCta.href)}" target="_blank" rel="noopener"${creatorLinkTrackAttrs(c.slug, hubCta.linkType, club || c.team)}>${escHtml(hubCta.label)}</a>` : '';
-  return `
-    <div class="hub-card">
-      <span class="hub-rank">#${rank}</span>
-      <a href="${creatorLink(c)}" class="creator-card${c.isLive ? ' is-live' : ''}">
-        ${c.isLive ? '<span class="cc-live badge badge-live">LIVE</span>' : ''}
-        <div class="cc-top">
-          <span class="av-wrap">${avatarImg(c, 'cc-avatar', hubAvatarAlt(c.name, club))}${avFlag(c.channelCountry)}</span>
-          <div class="cc-info">
-            <div class="cc-name">${liveDot(c.isLive)}<span class="cc-name-text">${escHtml(c.name)}</span>${verifiedBadgeHTML(c)}</div>
-            <div class="cc-team">${crestImg(c.team, 'cc-crest')} ${escHtml(c.team)}${country ? ` <span class="cc-loc">&middot; ${escHtml(country)}</span>` : ''}</div>
-          </div>
-        </div>
-        <div class="cc-meta">
-          ${subsStr ? `<span class="cc-subs">${escHtml(subsStr)}${synced ? ` <span class="hub-asof">(${escHtml(synced)})</span>` : ''}</span>` : ''}
-          ${freqStr ? `<span class="cc-freq">${escHtml(freqStr)}</span>` : ''}
-        </div>
-        ${types.length ? `<div class="cc-tags">${types.map(t => `<span class="cc-tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
-        ${blurb ? `<p class="hub-blurb">${escHtml(blurb)}</p>` : ''}
-      </a>
-      ${yt}
-    </div>`;
-}
-
 function hubRelatedClubs(club) {
   const league = getLeague(club);
   if (!league || league === 'Other') return [];
@@ -3138,17 +3108,11 @@ async function renderClubHub(club) {
   ]);
   if (currentRoute.page !== 'club' || currentRoute.club !== club) return;
 
-  const params = new URLSearchParams(location.search);
-  const sort = params.get('sort') || 'subs';
   const bySubs = creators.filter(c => c.team === club)
     .sort((a, b) => (b.subscriberCount || 0) - (a.subscriberCount || 0));
   const organic = (typeof organicCreators === 'function')
     ? organicCreators(bySubs, sponsored)
     : bySubs.slice();
-  const rankOf = new Map(organic.map((c, i) => [c.id, i + 1]));
-  let shown = organic.slice();
-  if (sort === 'name') shown.sort((a, b) => a.name.localeCompare(b.name));
-  else if (sort === 'recent') shown.sort((a, b) => new Date(b.latestVideoDate || 0) - new Date(a.latestVideoDate || 0));
   const verifiedPinned = bySubs.filter(c => isCurrentlyVerified(c));
   const claim = hubClaimTop(organic, sponsored);
   const subsLabel = claim && claim.subscriberCount ? formatNum(claim.subscriberCount) : '';
@@ -3168,9 +3132,9 @@ async function renderClubHub(club) {
   const related = hubRelatedClubs(club);
   const clubLeague = getLeague(club);
   const leagueInfo = LEAGUES.find(l => l.name === clubLeague);
-  const clubUrl = clubPath(club);
   const inMatchWindow = typeof clubInMatchWindow === 'function' && clubInMatchWindow(fixtures, club, bannerNow);
   const liveBanner = clubLiveBannerFor(club, bySubs, fixtures, bannerNow);
+  rkSetRanked(organic);
   const featuredHtml = !featuredOn
     ? ''
     : (sponsored && typeof sponsoredSlotHtml === 'function'
@@ -3230,18 +3194,8 @@ async function renderClubHub(club) {
         <div class="sc-card">
           <div class="sc-head">
             <h2 class="hub-h2">${escHtml(rankedHeading)}</h2>
-            <div class="top-creators-tabs" style="margin:0">
-              <button class="top-creators-tab ${sort === 'subs' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=subs')">By Subs</button>
-              <button class="top-creators-tab ${sort === 'name' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=name')">A&ndash;Z</button>
-              <button class="top-creators-tab ${sort === 'recent' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=recent')">Recent</button>
-            </div>
           </div>
-          <div class="sc-body">
-            <div class="card-grid">
-              ${shown.length ? shown.map(c => hubCreatorCard(c, rankOf.get(c.id), club, inMatchWindow)).join('') :
-                `<div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px" onclick="event.preventDefault();navigate('/submit')">Suggest a Creator</a></div>`}
-            </div>
-          </div>
+          <div class="sc-body--tight">${rkTableHTML()}${rkAboutHTML(organic, club)}</div>
         </div>
       </section>` : `
       <div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px" onclick="event.preventDefault();navigate('/submit')">Suggest a Creator</a></div>`}
@@ -3279,6 +3233,8 @@ async function renderClubHub(club) {
     ${renderFooter()}
   `;
   loadClubRelatedNews(club);
+  rkInitScrollFade();
+  await rkLoadBattles();
 }
 
 // ── Render: Club Page ─────────────────────────────────────────────────────
@@ -3287,20 +3243,15 @@ function renderClubPage(club) {
     renderClubHub(club);
     return;
   }
-  const params = new URLSearchParams(location.search);
-  const sort = params.get('sort') || 'subs';
-  let clubCreators = creators.filter(c => c.team === club);
-
-  if (sort === 'name') clubCreators.sort((a, b) => a.name.localeCompare(b.name));
-  else if (sort === 'recent') clubCreators.sort((a, b) => new Date(b.latestVideoDate || 0) - new Date(a.latestVideoDate || 0));
-  else clubCreators.sort((a, b) => b.subscriberCount - a.subscriberCount);
+  const clubCreators = creators.filter(c => c.team === club);
+  clubCreators.sort((a, b) => b.subscriberCount - a.subscriberCount);
+  rkSetRanked(clubCreators);
   // Pin is a filter of this already-sorted list. Do not reorder
   // clubCreators — that array is the organic ranking.
   const verifiedPinned = clubCreators.filter(c => isCurrentlyVerified(c));
 
   const clubLeague = getLeague(club);
   const leagueInfo = LEAGUES.find(l => l.name === clubLeague);
-  const clubUrl = clubPath(club);
   const liveBanner = clubLiveBannerFor(club, clubCreators, [], new Date());
 
   updatePageMeta(
@@ -3351,17 +3302,10 @@ function renderClubPage(club) {
       <div class="sc-card" id="club-organic-ranking">
         <div class="sc-head">
           <div class="sc-head-title">${crestImg(club, 'crest-sm')} Creators</div>
-          <div class="top-creators-tabs" style="margin:0">
-            <button class="top-creators-tab ${sort === 'subs' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=subs')">By Subs</button>
-            <button class="top-creators-tab ${sort === 'name' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=name')">A&ndash;Z</button>
-            <button class="top-creators-tab ${sort === 'recent' ? 'active' : ''}" onclick="navigate('${clubUrl}?sort=recent')">Recent</button>
-          </div>
         </div>
-        <div class="sc-body">
-          <div class="card-grid">
-            ${clubCreators.length ? clubCreators.map(c => creatorCard(c)).join('') :
-              `<div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px">Suggest a Creator</a></div>`}
-          </div>
+        <div class="sc-body--tight">
+          ${clubCreators.length ? rkTableHTML() + rkAboutHTML(clubCreators, club) :
+            `<div class="empty-state"><div class="es-title">No creators yet</div><p style="color:var(--text-dim)">Know a great ${escHtml(club)} YouTuber?</p><a href="/submit" class="btn btn-primary" style="margin-top:12px">Suggest a Creator</a></div>`}
         </div>
       </div>
       <div class="cta-band" style="border-radius:var(--radius);margin-top:4px;padding:24px 28px">
@@ -3380,6 +3324,8 @@ function renderClubPage(club) {
 
   loadClubRelatedNews(club);
   if (typeof featuredSlotEnabled === 'function' && featuredSlotEnabled()) loadClubSponsorship(club);
+  rkInitScrollFade();
+  rkLoadBattles();
 }
 
 // Paid card above the organic grid. The flag defaults off: no fetch
@@ -3563,7 +3509,7 @@ function rkRowsHTML() {
     return `
     <a href="${creatorLink(c)}" class="rk-row${rankClass}${c.isLive ? ' rk-row--live' : ''}">
       <div class="rk-rank">${currentRank}${move}</div>
-      <span class="av-wrap">${avatarImg(c, 'rk-avatar')}</span>
+      <span class="av-wrap">${avatarImg(c, 'rk-avatar')}${avFlag(c.channelCountry)}</span>
       <div class="rk-info">
         <div class="rk-name">${liveDot(c.isLive)}<span class="cc-name-text">${escHtml(c.name)}</span>${verifiedBadgeHTML(c)}</div>
         <div class="rk-team">${crestImg(c.team, 'crest-sm')} ${escHtml(c.team)}</div>
@@ -3577,6 +3523,19 @@ function rkRowsHTML() {
       <span class="rk-arrow">&rsaquo;</span>
     </a>`;
   }).join('');
+}
+
+// Description, format, country and upload frequency, folded under the table so
+// the list stays clean and the page keeps the text.
+function rkAboutHTML(list, club) {
+  const items = list.map((c) => {
+    const freq = c.uploadFrequency && c.uploadFrequency !== 'Unknown' && c.uploadFrequency !== 'Inactive' ? c.uploadFrequency : '';
+    const facts = [countryName(c.channelCountry), freq, (c.contentTypes || []).slice(0, 4).join(', ')].filter(Boolean).join(' · ');
+    const blurb = hubOneSentence(c.description);
+    if (!facts && !blurb) return '';
+    return `<li><a href="${creatorLink(c)}">${escHtml(c.name)}</a>${facts ? ` <span class="rk-about-facts">${escHtml(facts)}</span>` : ''}${blurb ? `<p>${escHtml(blurb)}</p>` : ''}</li>`;
+  }).join('');
+  return items ? `<details class="rk-about"><summary>About these ${escHtml(club)} creators</summary><ul>${items}</ul></details>` : '';
 }
 
 function rkHeaderHTML() {
@@ -3595,6 +3554,55 @@ function rkSort(field) {
   if (rowsEl) rowsEl.innerHTML = rkRowsHTML();
   const headEl = document.getElementById('rkHeaderCols');
   if (headEl) headEl.innerHTML = rkHeaderHTML();
+}
+
+// Start a table on the default order: most subscribers first, with movement
+// against last week's subscriber counts within the same list.
+function rkSetRanked(list) {
+  rkRanked = list.slice();
+  rkSortField = 'subscribers';
+  rkSortDir = 'desc';
+  rkApplySort();
+  rkPrevRanks = {};
+  [...list]
+    .filter(c => c.subscriberCountPrev > 0)
+    .sort((a, b) => b.subscriberCountPrev - a.subscriberCountPrev)
+    .forEach((c, i) => { rkPrevRanks[c.id] = i + 1; });
+}
+
+function rkTableHTML() {
+  return `
+      <p class="rk-swipe-hint">Swipe the table for videos, views and battles &rarr;</p>
+      <div class="rk-table-outer">
+        <div class="rankings-card rk-table-wrap" id="rkTableWrap" style="border:none;border-radius:0;box-shadow:none">
+          <div class="rk-row rk-header-row">
+            <div></div><div></div><div>Creator</div>
+            <div id="rkHeaderCols" class="rk-header-cols">${rkHeaderHTML()}</div>
+            <div></div>
+          </div>
+          <div id="rkRows">${rkRowsHTML()}</div>
+        </div>
+        <div class="rk-scroll-fade" id="rkScrollFade"></div>
+      </div>`;
+}
+
+// Battle wins/losses come from a separate RPC — fetched after first paint and
+// patched into the rows, so it never blocks the page.
+async function rkLoadBattles() {
+  const list = rkRanked;
+  if (!list.length) return;
+  const { data } = await sb.rpc('get_battle_all_stats');
+  const byId = {};
+  (data || []).forEach(r => { byId[r.creator_id] = r; });
+  list.forEach(c => {
+    const b = byId[c.id];
+    c.battleWins = b ? Number(b.wins) : 0;
+    c.battleLosses = b ? Number(b.losses) : 0;
+  });
+  if (rkRanked !== list) return;
+  rkApplySort();
+  const rowsEl = document.getElementById('rkRows');
+  if (rowsEl) rowsEl.innerHTML = rkRowsHTML();
 }
 
 // Shows a right-edge fade over the rankings table while there's more to
@@ -3678,17 +3686,7 @@ async function renderRankings() {
   }
   stripTeams.sort();
 
-  // Compute previous ranks from the same filtered set for week-over-week movement.
-  rkPrevRanks = {};
-  [...ranked]
-    .filter(c => c.subscriberCountPrev > 0)
-    .sort((a, b) => b.subscriberCountPrev - a.subscriberCountPrev)
-    .forEach((c, i) => { rkPrevRanks[c.id] = i + 1; });
-
-  // Reset sort to the default (subscribers, desc) each time the page/filter loads.
-  rkSortField = 'subscribers';
-  rkSortDir = 'desc';
-  rkRanked = ranked;
+  rkSetRanked(ranked);
 
   const rankingsIntro = rankingsIntroText(ranked, leagueFilter, teamFilter);
   const rankingsH1 = teamFilter
@@ -3751,17 +3749,7 @@ async function renderRankings() {
           <div style="font-size:var(--fs-sm);color:var(--text-dim)">${ranked.length} creator${ranked.length !== 1 ? 's' : ''} &middot; ${formatNum(ranked.reduce((a, c) => a + (c.subscriberCount || 0), 0))} combined subscribers</div>
         </div>
         <div class="sc-body--tight">
-      <div class="rk-table-outer">
-        <div class="rankings-card rk-table-wrap" id="rkTableWrap" style="border:none;border-radius:0;box-shadow:none">
-          <div class="rk-row rk-header-row">
-            <div></div><div></div><div>Creator</div>
-            <div id="rkHeaderCols" class="rk-header-cols">${rkHeaderHTML()}</div>
-            <div></div>
-          </div>
-          <div id="rkRows">${rkRowsHTML()}</div>
-        </div>
-        <div class="rk-scroll-fade" id="rkScrollFade"></div>
-      </div>
+      ${rkTableHTML()}
         </div>
       </div>` :
         `<div class="empty-state"><div class="es-icon">&#127942;</div><div class="es-title">No rankings yet</div><p style="color:var(--text-dim)">No subscriber data available.</p></div>`}
@@ -3770,22 +3758,7 @@ async function renderRankings() {
   `;
 
   rkInitScrollFade();
-
-  // Battle wins/losses come from a separate RPC — fetch after first paint and
-  // patch the already-rendered rows in place (avoids blocking initial render).
-  if (ranked.length) {
-    const { data: battleStats } = await sb.rpc('get_battle_all_stats');
-    const bMap = {};
-    (battleStats || []).forEach(r => { bMap[r.creator_id] = r; });
-    ranked.forEach(c => {
-      const b = bMap[c.id];
-      c.battleWins = b ? Number(b.wins) : 0;
-      c.battleLosses = b ? Number(b.losses) : 0;
-    });
-    rkApplySort();
-    const rowsEl = document.getElementById('rkRows');
-    if (rowsEl) rowsEl.innerHTML = rkRowsHTML();
-  }
+  await rkLoadBattles();
 }
 
 // ── Render: Voter Leaderboard ─────────────────────────────────────────────

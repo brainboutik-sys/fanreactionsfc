@@ -141,78 +141,6 @@ test('views per video use the latest snapshot in 30 days and the club median', (
   assert.equal(none.videoCount, 0);
 });
 
-test('week on week uses the snapshot closest to seven days before the latest', () => {
-  const history = [
-    { subscriber_count: 1000, recorded_at: iso(NOW - 8 * DAY) },
-    { subscriber_count: 1100, recorded_at: iso(NOW - 6 * DAY) },
-    { subscriber_count: 1500, recorded_at: iso(NOW - 1 * DAY) },
-    { subscriber_count: 1400, recorded_at: iso(NOW - DAY) },
-    { subscriber_count: 50, subscriber_count_prev: 1, recorded_at: iso(NOW - 20 * DAY) },
-  ];
-  const model = peer.buildPeerRank({
-    creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 9999),
-    directory: [],
-    metrics: [],
-    history: history,
-    now: NOW,
-  });
-  // Latest is 1500 one day ago. Seven days before that is 8 days ago, which
-  // is closer than the point 6 days ago. The 20-day point is outside 5–10.
-  assert.equal(model.weekFromCount, 1000);
-  assert.equal(model.weekToCount, 1500);
-  assert.equal(model.weekDelta, 500);
-  assert.equal(model.weekGapDays, 7);
-
-  const tooClose = peer.buildPeerRank({
-    creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 10),
-    directory: [],
-    metrics: [],
-    history: [
-      { subscriber_count: 10, recorded_at: iso(NOW - 2 * DAY) },
-      { subscriber_count: 12, recorded_at: iso(NOW - DAY) },
-    ],
-    now: NOW,
-  });
-  assert.equal(tooClose.weekDelta, null);
-
-  const tooFar = peer.buildPeerRank({
-    creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 10),
-    directory: [],
-    metrics: [],
-    history: [
-      { subscriber_count: 10, recorded_at: iso(NOW - 14 * DAY) },
-      { subscriber_count: 12, recorded_at: iso(NOW - DAY) },
-    ],
-    now: NOW,
-  });
-  assert.equal(tooFar.weekDelta, null);
-
-  const single = peer.buildPeerRank({
-    creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 10),
-    directory: [],
-    metrics: [],
-    history: [{ subscriber_count: 10, recorded_at: iso(NOW - DAY) }],
-    now: NOW,
-  });
-  assert.equal(single.weekDelta, null);
-
-  const edges = [5, 10];
-  for (const days of edges) {
-    const edge = peer.buildPeerRank({
-      creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 10),
-      directory: [],
-      metrics: [],
-      history: [
-        { subscriber_count: 4, recorded_at: iso(NOW - days * DAY) },
-        { subscriber_count: 9, recorded_at: iso(NOW) },
-      ],
-      now: NOW,
-    });
-    assert.equal(edge.weekDelta, 5, days + ' days should count');
-    assert.equal(edge.weekGapDays, days);
-  }
-});
-
 test('the public block states the definition and does not print click totals', () => {
   const model = peer.buildPeerRank({
     creator: creator('11111111-1111-4111-8111-111111111111', 'Arsenal', 1200),
@@ -235,10 +163,9 @@ test('the public block states the definition and does not print click totals', (
   assert.match(html, /1 of 2/);
   assert.match(html, /3\.0K/);
   assert.match(html, /1\.5× the club median/);
-  assert.match(html, /\+200/);
+  assert.match(html, /Overall rank/);
+  assert.doesNotMatch(html, /Week on week/);
   assert.match(html, /last 30 days/);
-  assert.match(html, /between 5 and 10 days/);
-  assert.match(html, /16 November 2026/);
   assert.doesNotMatch(html, /subscriber_count_prev|rank_snapshot_at|frfc_link_clicks|Referral clicks|clicks_7d/);
 
   const thin = peer.peerRankSectionHtml(peer.buildPeerRank({
@@ -251,7 +178,6 @@ test('the public block states the definition and does not print click totals', (
   assert.match(thin, /1 of 1/);
   assert.match(thin, /Only creator listed for Brentford/);
   assert.match(thin, /No video snapshots in the last 30 days/);
-  assert.match(thin, /Not enough subscriber history/);
 });
 
 test('referral totals render only from owner rows and ignore poll clicks', () => {
@@ -296,12 +222,10 @@ test('an RPC payload normalises into the same public block', () => {
   });
   assert.equal(model.rank, 3);
   assert.equal(model.clubSize, 12);
-  assert.equal(model.weekDelta, -40);
-  assert.equal(model.weekGapDays, 7);
   const html = peer.peerRankSectionHtml(model, (s) => String(s));
   assert.match(html, /3 of 12/);
   assert.match(html, /3\.0× the club median/);
-  assert.match(html, /-40/);
+  assert.doesNotMatch(html, /Week on week/);
   assert.equal(peer.normalizeRpcPeerRank([]), null);
   assert.equal(peer.normalizeRpcPeerRank({ error: 'nope' }), null);
 });
@@ -310,6 +234,7 @@ test('the stats function prefers the RPC and never reads click rows', async () =
   const calls = [];
   const creator = {
     id: '11111111-1111-4111-8111-111111111111',
+    slug: 'me',
     team: 'Arsenal',
     subscriber_count: 1200,
   };
@@ -334,12 +259,18 @@ test('the stats function prefers the RPC and never reads click rows', async () =
         week_gap_days: null,
       });
     }
+    if (String(url).includes('order=team.asc')) {
+      return jsonResponse(200, [{ slug: 'me', team: 'Arsenal', subscriber_count: 1200 }].concat(Array.from({ length: 4 }, (_, i) => ({ slug: 'peer-' + i, team: 'Arsenal', subscriber_count: i < 1 ? 1200 + 1000 : 1 }))));
+    }
     return jsonResponse(500, { message: 'should not be called' });
   };
   const model = await stats.fetchPeerRankForCreator('https://example.test', 'service', creator, { fetch: fetchImpl, now: NOW });
   assert.equal(model.rank, 2);
   assert.equal(model.clubSize, 5);
-  assert.deepEqual(calls, ['https://example.test/rest/v1/rpc/frfc_creator_peer_rank']);
+  assert.deepEqual(calls, [
+    'https://example.test/rest/v1/rpc/frfc_creator_peer_rank',
+    'https://example.test/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc',
+  ]);
   assert.equal(calls.some(url => url.includes('frfc_link_clicks') || url.includes('frfc_owner_referral')), false);
 
   const fallbackCalls = [];
@@ -413,6 +344,7 @@ test('verified HTML includes peer rank and a locked channel does not', async () 
         week_gap_days: 7,
       });
     }
+    if (href.includes('order=team.asc')) return jsonResponse(200, [{ slug: 'pinned-channel', team: 'Arsenal', subscriber_count: 1200 }].concat(Array.from({ length: 8 }, (_, i) => ({ slug: 'peer-' + i, team: 'Arsenal', subscriber_count: i < 3 ? 1200 + 1000 : 1 }))));
     if (href.includes('frfc_video_metrics')) return jsonResponse(200, []);
     if (href.includes('slug.eq.')) return jsonResponse(200, [verified]);
     return jsonResponse(200, []);
@@ -426,7 +358,8 @@ test('verified HTML includes peer rank and a locked channel does not', async () 
     assert.match(card.body, /id="creator-peer-rank"/);
     assert.match(card.body, /4 of 9/);
     assert.match(card.body, /2\.0× the club median/);
-    assert.match(card.body, /\+15/);
+    assert.match(card.body, /League rank/);
+    assert.doesNotMatch(card.body, /Week on week/);
     assert.match(card.body, /last 30 days/);
     assert.doesNotMatch(card.body, /id="creator-referral-clicks"/);
     assert.doesNotMatch(card.body, /frfc_link_clicks|clicks_7d|clicks_30d/);
@@ -529,3 +462,58 @@ function jsonResponse(status, body) {
     text: async () => text,
   };
 }
+
+test('league and overall ranks count the creators ahead', () => {
+  const rows = [
+    { team: 'Arsenal', league: 'Premier League', subscriber_count: 500 },
+    { team: 'Chelsea', league: null, subscriber_count: 300 },
+    { team: 'Barcelona', league: 'La Liga', subscriber_count: 900 },
+  ];
+  const model = peer.addSiteRanks({}, rows[1], rows);
+  assert.deepEqual(model.ranks.subs.league, { rank: 2, size: 2 });
+  assert.deepEqual(model.ranks.subs.overall, { rank: 3, size: 3 });
+  assert.deepEqual(model.ranks.views, {}, 'no stored views means no views rank');
+  const pair = [
+    { slug: 'many-views', team: 'Arsenal', subscriber_count: 5, total_view_count: 90, video_count: 2 },
+    { slug: 'many-videos', team: 'Arsenal', subscriber_count: 5, total_view_count: 10, video_count: 7 },
+  ];
+  const counted = peer.addSiteRanks({}, pair[1], pair);
+  assert.deepEqual([counted.ranks.views.club.rank, counted.ranks.videos.club.rank], [2, 1]);
+  const html = peer.peerRankSectionHtml(model);
+  assert.match(html, /img\/leagues\/premier-league\.png/);
+  assert.match(html, /img\/crests\/chelsea/);
+  assert.match(html, /logo-round/);
+});
+
+test('ranks count the same channels as the Rankings page', () => {
+  const rows = [
+    { slug: 'me', team: 'Arsenal', subscriber_count: 100 },
+    { slug: 'bigger', team: 'Arsenal', subscriber_count: 300 },
+    { slug: 'bigger', team: 'Arsenal', subscriber_count: 300 },
+    { slug: 'live-djmariio', team: 'Arsenal', subscriber_count: 900 },
+    { slug: 'celebrity', team: 'Multi-Club / Other', content_types: ['Gaming'], subscriber_count: 900 },
+    { slug: 'watchalong', team: 'Multi-Club / Other', content_types: ['Watchalong'], subscriber_count: 900 },
+    { slug: 'empty', team: 'Arsenal', subscriber_count: 0 },
+  ];
+  const model = peer.addSiteRanks({ clubSlug: 'arsenal', rank: 4, clubSize: 6 }, rows[0], rows);
+  assert.deepEqual(model.ranks.subs.overall, { rank: 3, size: 3 });
+  assert.deepEqual(model.ranks.subs.league, { rank: 2, size: 2 });
+  assert.deepEqual([model.rank, model.clubSize], [2, 2]);
+
+  const excluded = peer.addSiteRanks({ clubSlug: 'arsenal', rank: 1, clubSize: 6 }, rows[3], rows);
+  assert.equal(excluded.rank, null);
+  assert.match(peer.peerRankSectionHtml(excluded), /not included in the site rankings/);
+
+  const unread = peer.addSiteRanks({ clubSlug: 'arsenal', clubLabel: 'Arsenal', rank: 4, clubSize: 6 }, rows[0], []);
+  assert.doesNotMatch(peer.peerRankSectionHtml(unread), /4 of 6/);
+});
+
+test('the rank filter matches the Rankings function', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  const list = (src, name) => src.match(new RegExp(name + ' = (?:new Set\\()?\\[([^\\]]*)\\]'))[1].replace(/\s/g, '');
+  const lib = read('js/lib/peer-rank.js');
+  for (const file of ['netlify/functions/rankings.js', 'js/app.js']) {
+    assert.equal(list(lib, 'PEER_FAN_TYPES'), list(read(file), 'FAN_RANK_TYPES'), file);
+    assert.equal(list(lib, 'PEER_NON_FAN_SLUGS'), list(read(file), 'NON_FAN_SLUGS'), file);
+  }
+});

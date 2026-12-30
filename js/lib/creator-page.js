@@ -3,7 +3,7 @@
    Loaded before app.js. creator-og.js requires this file.
 
    Public blocks for every creator page:
-     * subscriber graph and 30-day change from frfc_subscriber_history
+     * 30-day subscriber change from frfc_subscriber_history
      * club rank / views per video / week-on-week (js/lib/peer-rank.js)
      * most viewed, liked, and commented among tracked recent uploads
      * battle wins, losses, and win rate when a record exists
@@ -17,12 +17,9 @@
 (function () {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUB_SHORT_DAYS = 30;
-const SUB_LONG_DAYS = 90;
 const VIEW_GRAPH_DAYS = 28;
 const MATCHDAY_BEFORE_MS = 6 * 60 * 60 * 1000;
 const MATCHDAY_AFTER_MS = 36 * 60 * 60 * 1000;
-const LONGER_MIN_SPAN_DAYS = 35;
-const LONGER_MIN_POINTS = 8;
 
 function clockMs(now) {
   if (typeof now === 'number') return now;
@@ -92,17 +89,6 @@ function seriesChange(points) {
   return points[points.length - 1].value - points[0].value;
 }
 
-function spanDays(points) {
-  if (!points || points.length < 2) return 0;
-  return (points[points.length - 1].t - points[0].t) / DAY_MS;
-}
-
-function longerSubscriberRangeUsable(rows, now) {
-  const all = parseHistory(rows, 'subscriber_count');
-  const long = filterSince(all, now, SUB_LONG_DAYS);
-  return long.length >= LONGER_MIN_POINTS && spanDays(long) >= LONGER_MIN_SPAN_DAYS;
-}
-
 function sparklineSvg(points, width, height) {
   const series = Array.isArray(points) ? points : [];
   if (series.length < 2) return '';
@@ -134,40 +120,6 @@ function sparklineSvg(points, width, height) {
 function subscriberChangeLabel(change) {
   if (change == null) return '';
   return formatSignedCount(change) + ' in 30 days';
-}
-
-function subscriberGraphHtml(rows, options) {
-  const opts = options || {};
-  const esc = typeof opts.esc === 'function' ? opts.esc : defaultEsc;
-  const now = clockMs(opts.now);
-  const rangeDays = opts.rangeDays === SUB_LONG_DAYS ? SUB_LONG_DAYS : SUB_SHORT_DAYS;
-  const all = parseHistory(rows, 'subscriber_count');
-  const windowed = filterSince(all, now, rangeDays);
-  const change30 = seriesChange(filterSince(all, now, SUB_SHORT_DAYS));
-  const longer = longerSubscriberRangeUsable(rows, now);
-  if (windowed.length < 2) {
-    return '<section class="cp-section-card" id="creator-sub-graph" aria-label="Subscriber history">'
-      + '<div class="cp-section-head"><span class="cp-section-label">Subscribers</span></div>'
-      + '<p class="cp-graph-empty">Not enough subscriber history to draw a graph yet.</p>'
-      + '</section>';
-  }
-  const change = seriesChange(windowed);
-  const rangeLabel = rangeDays === SUB_LONG_DAYS ? 'last ' + SUB_LONG_DAYS + ' days' : 'last 30 days';
-  const toggle = longer
-    ? '<div class="cp-graph-ranges">'
-      + '<button type="button" class="cp-graph-range' + (rangeDays === 30 ? ' active' : '') + '" data-sub-range="30">30 days</button>'
-      + '<button type="button" class="cp-graph-range' + (rangeDays === SUB_LONG_DAYS ? ' active' : '') + '" data-sub-range="90">90 days</button>'
-      + '</div>'
-    : '';
-  return '<section class="cp-section-card" id="creator-sub-graph" aria-label="Subscriber history">'
-    + '<div class="cp-section-head"><span class="cp-section-label">Subscribers · ' + esc(rangeLabel) + '</span>'
-    + toggle + '</div>'
-    + '<div class="cp-graph-body">'
-    + '<div class="cp-graph-change' + (change >= 0 ? ' up' : ' down') + '">' + esc(formatSignedCount(change)) + '</div>'
-    + sparklineSvg(windowed, 320, 72)
-    + '<p class="cp-graph-note">YouTube rounds public subscriber counts, so the line can stay flat for days.'
-    + (change30 != null && rangeDays !== 30 ? ' Last 30 days: ' + esc(formatSignedCount(change30)) + '.' : '')
-    + '</p></div></section>';
 }
 
 function channelViewsGraphHtml(rows, options) {
@@ -255,9 +207,13 @@ function trackedHighlightsHtml(model, esc) {
     + '<ul class="cp-highlight-list">'
     + items.map((item) => {
       const unit = item.label === 'Most viewed' ? ' views' : item.label === 'Most liked' ? ' likes' : ' comments';
-      return '<li><span class="cp-highlight-kicker">' + e(item.label) + '</span> '
-        + '<a href="https://www.youtube.com/watch?v=' + e(item.videoId) + '" rel="noopener">' + e(item.title) + '</a>'
-        + ' · ' + e(formatCount(item.value) + unit) + '</li>';
+      const url = 'https://www.youtube.com/watch?v=' + e(item.videoId);
+      // The thumbnail repeats the title link, so it stays out of the tab order.
+      return '<li><span class="cp-highlight-kicker">' + e(item.label) + '</span>'
+        + '<a class="cp-highlight-thumb" href="' + url + '" rel="noopener" tabindex="-1" aria-hidden="true">'
+        + '<img src="https://i.ytimg.com/vi/' + e(item.videoId) + '/mqdefault.jpg" alt="" width="128" height="72" loading="lazy"></a>'
+        + '<span class="cp-highlight-text"><a href="' + url + '" rel="noopener">' + e(item.title) + '</a>'
+        + ' · ' + e(formatCount(item.value) + unit) + '</span></li>';
     }).join('')
     + '</ul>'
     + '<p class="cp-graph-note">Among recent uploads FanReactionsFC has stored stats for, not the channel\'s full catalogue and not all-time records.</p>'
@@ -272,16 +228,31 @@ function battleRecord(wins, losses) {
   return { wins: w, losses: l, total: total, winRate: w / total };
 }
 
+function battleIcon(kind, paths) {
+  return '<svg class="cp-battle-icon cp-battle-icon--' + kind + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
+
+// The ring fills to the win rate. pathLength makes the dash a percentage.
+function winRateRing(pct) {
+  return battleIcon('rate', '<circle cx="12" cy="12" r="9" stroke-opacity=".18" stroke-width="3.5"/>'
+    + (pct > 0 ? '<circle cx="12" cy="12" r="9" stroke-width="3.5" pathLength="100" stroke-dasharray="' + pct + ' 100" transform="rotate(-90 12 12)"/>' : ''));
+}
+
 function battleRecordHtml(record, esc) {
   const e = typeof esc === 'function' ? esc : defaultEsc;
   if (!record) return '';
   const pct = Math.round(record.winRate * 100);
+  const trophy = battleIcon('wins', '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13v4M8.5 20h7M10 17h4v3h-4z"/>');
+  const cross = battleIcon('losses', '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>');
+  function tile(icon, label, value) {
+    return '<div class="cp-battle-tile">' + icon + '<div class="cp-stat-label">' + label + '</div><div class="cp-stat-num">' + e(value) + '</div></div>';
+  }
   return '<section class="cp-section-card" id="creator-battle-record" aria-label="Battle record">'
-    + '<div class="cp-section-head"><span class="cp-section-label">Creator Battle record</span></div>'
+    + '<div class="cp-section-head"><span class="cp-section-label"><img class="cp-battle-badge" src="/img/icons/creator-battle.png" alt="" width="28" height="28">Creator Battle record</span></div>'
     + '<div class="cp-battle-grid">'
-    + '<div><div class="cp-stat-label">Wins</div><div class="cp-stat-num">' + e(formatCount(record.wins)) + '</div></div>'
-    + '<div><div class="cp-stat-label">Losses</div><div class="cp-stat-num">' + e(formatCount(record.losses)) + '</div></div>'
-    + '<div><div class="cp-stat-label">Win rate</div><div class="cp-stat-num">' + e(String(pct)) + '%</div></div>'
+    + tile(trophy, 'Wins', formatCount(record.wins))
+    + tile(cross, 'Losses', formatCount(record.losses))
+    + tile(winRateRing(pct), 'Win rate', pct + '%')
     + '</div>'
     + '<p class="cp-graph-note">' + e(String(record.total)) + ' recorded battles on FanReactionsFC.</p>'
     + '</section>';
@@ -403,17 +374,14 @@ function titleMapFromSources(creator, videoRows) {
 const api = {
   DAY_MS,
   SUB_SHORT_DAYS,
-  SUB_LONG_DAYS,
   VIEW_GRAPH_DAYS,
   MATCHDAY_BEFORE_MS,
   MATCHDAY_AFTER_MS,
   parseHistory,
   filterSince,
   seriesChange,
-  longerSubscriberRangeUsable,
   sparklineSvg,
   subscriberChangeLabel,
-  subscriberGraphHtml,
   channelViewsGraphHtml,
   latestSnapshots,
   trackedHighlights,

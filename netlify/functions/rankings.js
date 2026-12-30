@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { applyOgImage, rankingsOgImage } = require('../../js/lib/og-preview.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -112,7 +113,7 @@ function jsonForScript(value) {
   });
 }
 
-function applyPage(html, { title, description, url, bodyHtml, jsonLd }) {
+function applyPage(html, { title, description, url, bodyHtml, jsonLd, ogImage }) {
   let out = html;
   out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
   out = out.replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}">`);
@@ -120,6 +121,7 @@ function applyPage(html, { title, description, url, bodyHtml, jsonLd }) {
   out = out.replace(/<meta name="twitter:title"[^>]*>/, () => `<meta name="twitter:title" content="${esc(title)}">`);
   out = out.replace(/<meta property="og:description"[^>]*>/, () => `<meta property="og:description" content="${esc(description)}">`);
   out = out.replace(/<meta property="og:url"[^>]*>/, () => `<meta property="og:url" content="${esc(url)}">`);
+  if (ogImage) out = applyOgImage(out, ogImage, esc);
   out = out.replace(/<link rel="canonical"[^>]*>/, () => `<link rel="canonical" id="canonicalLink" href="${esc(url)}">`);
   out = out.replace(/<main id="app">[\s\S]*?<\/main>/, () => `<main id="app">${bodyHtml}</main>`);
   out = out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, () => `<script type="application/ld+json">${jsonForScript(jsonLd)}</script>`);
@@ -321,7 +323,7 @@ exports.handler = async (event) => {
       'Cache-Control': 'public, max-age=300, s-maxage=300',
       'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
     },
-    body: applyPage(html, { title, description, url, bodyHtml, jsonLd }),
+    body: applyPage(html, { title, description, url, bodyHtml, jsonLd, ogImage: teamFilter ? null : rankingsOgImage(leagueFilter) }),
   };
 };
 

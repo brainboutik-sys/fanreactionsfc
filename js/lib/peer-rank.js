@@ -6,7 +6,6 @@
    Public comparison for one creator against the same club:
      * subscriber rank (current totals, ties share a rank)
      * views per video vs the club median
-     * week-on-week subscribers from frfc_subscriber_history
 
    Club identity follows js/lib/club-slugs.js: display name, slug, and
    casing are one club. This file does not read subscriber_count_prev
@@ -17,12 +16,9 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const VIEWS_WINDOW_DAYS = 30;
-const WEEK_TARGET_DAYS = 7;
-const WEEK_MIN_DAYS = 5;
-const WEEK_MAX_DAYS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const PEER_RANK_DEFINITION = 'Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one snapshot. Week on week compares the latest subscriber snapshot with the earlier snapshot closest to seven days before it, and only when that gap is between 5 and 10 days. Club rank counts creators with the same club (display name, slug, and casing treated as one club) by current subscriber total. Tied totals share a rank. This does not use the 16 November 2026 subscriber snapshot.';
+const PEER_RANK_DEFINITION = 'Club, league and overall rank count creators by current subscribers, total views or number of videos, whichever is selected: within the same club, within the same league, and across the channels on the Rankings page. Tied totals share a rank. Views per video is the average of each video\'s latest stored view count in the last 30 days (one reading per video: the most recent one in that period). The club median is the median of those averages across creators listed under the same club who have at least one reading.';
 
 function loadClubMaps() {
   try {
@@ -134,30 +130,10 @@ function formatSignedCount(n) {
   return '0';
 }
 
-function formatUtcDate(iso) {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  return new Date(t).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-function formatGapDays(days) {
-  const n = Number(days);
-  if (!Number.isFinite(n)) return '';
-  const rounded = Math.round(n * 10) / 10;
-  if (Math.abs(rounded - Math.round(rounded)) < 0.05) return String(Math.round(rounded));
-  return rounded.toFixed(1);
-}
-
 function emptyFields() {
   return {
     unavailable: false,
     viewsPending: false,
-    weekPending: false,
     clubSlug: '',
     clubLabel: '',
     rank: null,
@@ -167,12 +143,6 @@ function emptyFields() {
     videoCount: 0,
     clubMedianViewsPerVideo: null,
     clubCreatorsWithVideos: 0,
-    weekDelta: null,
-    weekFromCount: null,
-    weekToCount: null,
-    weekFromAt: null,
-    weekToAt: null,
-    weekGapDays: null,
   };
 }
 
@@ -188,7 +158,6 @@ function buildPeerRank(input) {
   const result = emptyFields();
   result.unavailable = source.unavailable === true;
   result.viewsPending = source.viewsPending === true;
-  result.weekPending = source.weekPending === true;
   result.subscriberCount = subscriberTotal(creator);
   if (result.unavailable) return result;
 
@@ -268,40 +237,6 @@ function buildPeerRank(input) {
   result.clubCreatorsWithVideos = averages.length;
   if (slug && averages.length >= 2) result.clubMedianViewsPerVideo = median(averages);
 
-  const points = [];
-  const history = Array.isArray(source.history) ? source.history : [];
-  for (let i = 0; i < history.length; i++) {
-    const row = history[i];
-    const t = Date.parse(row && row.recorded_at);
-    const count = Number(row && row.subscriber_count);
-    if (!Number.isFinite(t) || t > clock + 60 * 1000 || !Number.isFinite(count)) continue;
-    points.push({ t: t, count: count, at: row.recorded_at });
-  }
-  points.sort((a, b) => a.t - b.t || a.count - b.count);
-  if (points.length >= 2) {
-    const anchor = points[points.length - 1];
-    const target = anchor.t - WEEK_TARGET_DAYS * DAY_MS;
-    let best = null;
-    for (let i = 0; i < points.length; i++) {
-      const point = points[i];
-      if (point.t >= anchor.t) continue;
-      const dist = Math.abs(point.t - target);
-      if (!best || dist < best.dist || (dist === best.dist && point.t < best.point.t)) {
-        best = { dist: dist, point: point };
-      }
-    }
-    if (best) {
-      const gap = anchor.t - best.point.t;
-      if (gap >= WEEK_MIN_DAYS * DAY_MS && gap <= WEEK_MAX_DAYS * DAY_MS) {
-        result.weekFromCount = best.point.count;
-        result.weekToCount = anchor.count;
-        result.weekDelta = anchor.count - best.point.count;
-        result.weekFromAt = best.point.at;
-        result.weekToAt = anchor.at;
-        result.weekGapDays = Math.round((gap / DAY_MS) * 10) / 10;
-      }
-    }
-  }
   return result;
 }
 
@@ -326,13 +261,123 @@ function normalizeRpcPeerRank(data) {
   result.videoCount = finiteOrNull(data.video_count) || 0;
   result.clubMedianViewsPerVideo = finiteOrNull(data.club_median_views_per_video);
   result.clubCreatorsWithVideos = finiteOrNull(data.club_creators_with_videos) || 0;
-  result.weekDelta = finiteOrNull(data.week_delta);
-  result.weekFromCount = finiteOrNull(data.week_from_count);
-  result.weekToCount = finiteOrNull(data.week_to_count);
-  result.weekFromAt = data.week_from_at || null;
-  result.weekToAt = data.week_to_at || null;
-  result.weekGapDays = finiteOrNull(data.week_gap_days);
   return result;
+}
+
+function teamData() {
+  try {
+    return require('../data/teams.js');
+  } catch (e) {
+    return {
+      LEAGUES: typeof LEAGUES !== 'undefined' ? LEAGUES : [],
+      TEAM_CRESTS: typeof TEAM_CRESTS !== 'undefined' ? TEAM_CRESTS : {},
+      TEAM_TO_LEAGUE: typeof TEAM_TO_LEAGUE !== 'undefined' ? TEAM_TO_LEAGUE : {},
+    };
+  }
+}
+
+function rowLeague(row) {
+  return (row && (row.league || (teamData().TEAM_TO_LEAGUE || {})[row.team])) || '';
+}
+
+const RANK_METRICS = [
+  { key: 'subs', tab: 'Subscribers', noun: 'subscribers', fields: ['subscriber_count', 'subscriberCount'] },
+  { key: 'views', tab: 'Total views', noun: 'total views', fields: ['total_view_count', 'totalViews'] },
+  { key: 'videos', tab: 'Videos', noun: 'number of videos', fields: ['video_count', 'videoCount'] },
+];
+
+function metricTotal(row, metric) {
+  for (const field of metric.fields) {
+    if (row && row[field] != null) return Number(row[field]) || 0;
+  }
+  return 0;
+}
+
+// The channels the Rankings page counts. Same rules as isFanRankingsChannel()
+// and rankingIdentity() in netlify/functions/rankings.js and js/app.js (a test
+// compares them). Names differ because these scripts share one global scope.
+const PEER_FAN_TYPES = ['Reactions', 'Watchalong', 'Match Review', 'Banter', 'Fan Cam', 'Compilation'];
+const PEER_NON_FAN_SLUGS = ['live-djmariio', 'bydiegox10'];
+
+function countsInRankings(row) {
+  if (!row || subscriberTotal(row) <= 0) return false;
+  const slug = String(row.slug || '').toLowerCase();
+  if (slug && PEER_NON_FAN_SLUGS.indexOf(slug) !== -1) return false;
+  const team = row.team || '';
+  if (team && team !== 'Multi-Club / Other') return true;
+  const types = row.content_types || row.contentTypes || [];
+  return types.some((t) => PEER_FAN_TYPES.indexOf(t) !== -1);
+}
+
+// Slug first, then channel URL, then name.
+function channelKey(row) {
+  const slug = String((row && row.slug) || '').trim().toLowerCase();
+  if (slug) return 'slug:' + slug;
+  const url = String((row && (row.channel_url || row.channel)) || '').trim().toLowerCase();
+  if (url) return 'url:' + url;
+  const name = String((row && row.name) || '').trim().toLowerCase();
+  if (name) return 'name:' + name;
+  return rowId(row) ? 'id:' + rowId(row) : '';
+}
+
+function withoutDuplicates(rows) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = channelKey(row);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Club, league and overall rank for each measure. A creator's rank is one more
+// than the number ahead. As on Rankings, each group is filtered first and then
+// duplicates are dropped, keeping the first row in team and name order. A
+// channel with no stored views or videos is left unranked on that measure.
+function addSiteRanks(model, creator, directory) {
+  if (!model || model.unavailable) return model;
+  const rows = Array.isArray(directory) ? directory : [];
+  const league = rowLeague(creator);
+  const slug = canonicalClubSlug(rowTeam(creator));
+  const listed = rows.filter(countsInRankings);
+  const groups = {
+    club: withoutDuplicates(slug ? listed.filter((row) => canonicalClubSlug(rowTeam(row)) === slug) : []),
+    league: withoutDuplicates(league ? listed.filter((row) => rowLeague(row) === league) : []),
+    overall: withoutDuplicates(listed),
+  };
+  const key = channelKey(creator);
+  const find = (list) => list.find((row) => (key ? channelKey(row) === key : row === creator));
+  model.teamName = rowTeam(creator);
+  model.leagueName = league && league !== 'Other' ? league : '';
+  model.ranksFailed = !listed.length;
+  model.notListed = !!listed.length && !find(groups.overall);
+  model.ranks = {};
+  RANK_METRICS.forEach((metric) => {
+    const out = {};
+    Object.keys(groups).forEach((name) => {
+      const list = groups[name];
+      const row = find(list);
+      const mine = row ? metricTotal(row, metric) : 0;
+      if (!row || (metric.key !== 'subs' && !mine)) return;
+      out[name] = { rank: list.filter((other) => metricTotal(other, metric) > mine).length + 1, size: list.length };
+    });
+    model.ranks[metric.key] = out;
+  });
+  // The database function counts every row, so its club figure is replaced.
+  const club = model.ranks.subs.club;
+  model.rank = club ? club.rank : null;
+  model.clubSize = club ? club.size : 0;
+  return model;
+}
+
+const SITE_RANK_ICON = '/img/logo-round.ec47fd2628fd.webp';
+const VIEWS_ICON_SVG = '<svg class="stats-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+const SHIELD_ICON_SVG = '<svg class="stats-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.400c0 4.7-3.1 8.2-7.5 9.8-4.4-1.600-7.5-5.100-7.5-9.800V5.800z"/></svg>';
+
+function iconImg(src, e) {
+  return src ? '<img class="stats-metric-icon" src="' + e(src) + '" alt="" width="28" height="28">' : '';
 }
 
 function peerRankParts(model) {
@@ -343,8 +388,6 @@ function peerRankParts(model) {
       rankNote: 'Peer rank could not be loaded.',
       viewsNum: '—',
       viewsNote: 'Peer rank could not be loaded.',
-      weekNum: '—',
-      weekNote: 'Peer rank could not be loaded.',
     };
   }
   let rankNum = '—';
@@ -382,30 +425,60 @@ function peerRankParts(model) {
     }
   }
 
-  let weekNum = '—';
-  let weekNote = 'Not enough subscriber history for a week-on-week comparison. That needs the latest snapshot and an earlier one about 7 days before it (a gap of 5 to 10 days).';
-  if (row.weekPending && row.weekDelta == null) {
-    weekNote = 'Loading subscriber history…';
-  } else if (row.weekDelta != null) {
-    weekNum = formatSignedCount(row.weekDelta);
-    const fromDate = formatUtcDate(row.weekFromAt);
-    const toDate = formatUtcDate(row.weekToAt);
-    weekNote = 'From ' + formatCount(row.weekFromCount) + (fromDate ? ' on ' + fromDate : '')
-      + ' to ' + formatCount(row.weekToCount) + (toDate ? ' on ' + toDate : '')
-      + ' (' + formatGapDays(row.weekGapDays) + ' days).';
-  }
-  return { rankNum: rankNum, rankNote: rankNote, viewsNum: viewsNum, viewsNote: viewsNote, weekNum: weekNum, weekNote: weekNote };
+  return { rankNum: rankNum, rankNote: rankNote, viewsNum: viewsNum, viewsNote: viewsNote };
 }
 
 function peerRankSectionHtml(model, esc) {
   const e = typeof esc === 'function' ? esc : (s) => String(s == null ? '' : s);
   const parts = peerRankParts(model);
+  const row = model || {};
+  const data = teamData();
+  const league = (data.LEAGUES || []).find((l) => l.name === row.leagueName);
+  const crest = (data.TEAM_CRESTS || {})[row.teamName];
+  const missing = row.unavailable ? 'Peer rank could not be loaded.' : '';
+
+  function figure(metric, scope) {
+    const found = row.ranks && row.ranks[metric.key] && row.ranks[metric.key][scope];
+    // Without a directory (the block on its own) only the club figure is known.
+    if (!row.ranks) {
+      if (scope === 'club' && metric.key === 'subs') return { num: parts.rankNum, note: parts.rankNote };
+      return { num: '—', note: missing || 'This rank could not be loaded.' };
+    }
+    if (found) {
+      const who = scope === 'club' ? (row.clubLabel || row.teamName) + ' creators'
+        : scope === 'league' ? row.leagueName + ' creators' : 'creators on the Rankings page';
+      return { num: found.rank + ' of ' + found.size, note: 'By ' + (metric.key === 'subs' ? 'current ' : '') + metric.noun + ' among ' + who + '.' };
+    }
+    if (missing) return { num: '—', note: missing };
+    if (row.ranksFailed) return { num: '—', note: 'This rank could not be loaded.' };
+    if (row.notListed) return { num: '—', note: 'This channel is not included in the site rankings.' };
+    if (scope === 'league' && !row.leagueName) return { num: '—', note: 'No league is listed for this channel.' };
+    if (scope === 'club' && !row.clubSlug) return { num: '—', note: 'No club is listed for this channel.' };
+    return { num: '—', note: 'No figure is stored for ' + metric.noun + ' yet.' };
+  }
+  function tile(icon, label, body) {
+    return '<div class="stats-metric">' + icon + '<div class="stats-metric-label">' + label + '</div>' + body + '</div>';
+  }
+  function values(num, note) {
+    return '<div class="stats-metric-num">' + e(num) + '</div><p class="stats-metric-note">' + e(note) + '</p>';
+  }
+  function rankTile(icon, label, scope) {
+    return tile(icon, label, RANK_METRICS.map((metric) => {
+      const v = figure(metric, scope);
+      return '<div class="rank-v rank-v--' + metric.key + '">' + values(v.num, v.note) + '</div>';
+    }).join(''));
+  }
+  // Radios and CSS switch the measure, so it works on server-rendered pages too.
+  const inputs = RANK_METRICS.map((m, i) => '<input type="radio" class="rank-by-input" name="rank-by" id="rank-by-' + m.key + '"' + (i ? '' : ' checked') + ' aria-label="Rank by ' + m.tab.toLowerCase() + '">').join('');
+  const tabs = RANK_METRICS.map((m) => '<label class="rank-tab" for="rank-by-' + m.key + '">' + m.tab + '</label>').join('');
   return '<section class="stats-peers" id="creator-peer-rank" aria-label="Peer rank">'
-    + '<h3 class="stats-uploads-title">Peer rank</h3>'
+    + inputs
+    + '<div class="rank-head"><h3 class="stats-uploads-title">Peer rank</h3><div class="rank-tabs">' + tabs + '</div></div>'
     + '<div class="stats-metrics stats-peers-metrics">'
-    + '<div class="stats-metric"><div class="stats-metric-label">Club rank</div><div class="stats-metric-num">' + e(parts.rankNum) + '</div><p class="stats-metric-note">' + e(parts.rankNote) + '</p></div>'
-    + '<div class="stats-metric"><div class="stats-metric-label">Views per video</div><div class="stats-metric-num">' + e(parts.viewsNum) + '</div><p class="stats-metric-note">' + e(parts.viewsNote) + '</p></div>'
-    + '<div class="stats-metric"><div class="stats-metric-label">Week on week</div><div class="stats-metric-num">' + e(parts.weekNum) + '</div><p class="stats-metric-note">' + e(parts.weekNote) + '</p></div>'
+    + rankTile(iconImg(crest, e) || SHIELD_ICON_SVG, 'Club rank', 'club')
+    + rankTile(iconImg(league && league.logo, e), 'League rank', 'league')
+    + rankTile(iconImg(SITE_RANK_ICON, e), 'Overall rank', 'overall')
+    + tile(VIEWS_ICON_SVG, 'Views per video', values(parts.viewsNum, parts.viewsNote))
     + '</div>'
     + '<p class="stats-footnote">' + e(PEER_RANK_DEFINITION) + '</p>'
     + '</section>';
@@ -477,14 +550,12 @@ function videoMetricsQuery(ids, sinceIso) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     VIEWS_WINDOW_DAYS,
-    WEEK_TARGET_DAYS,
-    WEEK_MIN_DAYS,
-    WEEK_MAX_DAYS,
     PEER_RANK_DEFINITION,
     canonicalClubSlug,
     clubLabelForSlug,
     buildPeerRank,
     normalizeRpcPeerRank,
+    addSiteRanks,
     peerRankParts,
     peerRankSectionHtml,
     shouldRequestReferralClicks,

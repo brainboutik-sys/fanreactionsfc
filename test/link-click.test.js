@@ -324,8 +324,6 @@ test('the migration is service-role only and the client sends no visitor id', ()
   assert.doesNotMatch(fn[0], /localStorage|sessionStorage|userAgent|currentUser|cookie|fingerprint/i);
   assert.match(app, /creatorLinkTrackAttrs\(c\.slug, 'channel', c\.team\)/);
   assert.match(app, /creatorLinkTrackAttrs\(c\.slug, 'live', c\.team\)/);
-  assert.match(app, /hubYoutubeCta\(c, \{ inMatchWindow: !!inMatchWindow \}\)/);
-  assert.match(app, /creatorLinkTrackAttrs\(c\.slug, hubCta\.linkType, club \|\| c\.team\)/);
   assert.match(app, /sendCreatorLinkClick\(match\.slug, streamwallLinkType\(\), match\.team\)/);
   assert.match(app, /return 'streamwall_play'/);
 

@@ -270,6 +270,17 @@ async function fetchPaged(fetchImpl, url, headers) {
 
 async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
   const fetchImpl = (options && options.fetch) || fetch;
+  const headers = { apikey: sbKey, Authorization: 'Bearer ' + sbKey, Accept: 'application/json' };
+  const [model, everyone] = await Promise.all([
+    fetchClubPeerRank(supabaseUrl, sbKey, creator, options),
+    fetchPaged(fetchImpl, supabaseUrl + '/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc', headers)
+      .catch(() => []),
+  ]);
+  return peer.addSiteRanks(model, creator, everyone);
+}
+
+async function fetchClubPeerRank(supabaseUrl, sbKey, creator, options) {
+  const fetchImpl = (options && options.fetch) || fetch;
   const now = options && options.now != null ? options.now : Date.now();
   const headers = {
     apikey: sbKey,
@@ -314,22 +325,10 @@ async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
       const page = await fetchPaged(fetchImpl, supabaseUrl + '/rest/v1/frfc_video_metrics?' + query, headers);
       metrics.push.apply(metrics, page);
     }
-    let history = [];
-    if (UUID_RE.test(creatorId || '')) {
-      const historySince = new Date(now - 45 * 24 * 60 * 60 * 1000).toISOString();
-      history = await fetchPaged(
-        fetchImpl,
-        supabaseUrl + '/rest/v1/frfc_subscriber_history?select=subscriber_count,recorded_at&creator_id=eq.'
-          + encodeURIComponent(creatorId) + '&recorded_at=gte.' + encodeURIComponent(historySince)
-          + '&order=recorded_at.asc',
-        headers
-      );
-    }
     return peer.buildPeerRank({
       creator: creator,
       directory: directory,
       metrics: metrics,
-      history: history,
       now: now,
     });
   } catch (e) {
@@ -337,7 +336,7 @@ async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
   }
 }
 
-const CREATOR_SELECT = 'id,name,slug,team,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync,is_verified,verified_until';
+const CREATOR_SELECT = 'id,name,slug,team,league,total_view_count,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync,is_verified,verified_until';
 const CREATOR_SELECT_LEGACY = 'id,name,slug,team,avatar_url,subscriber_count,video_count,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,last_youtube_sync';
 
 async function fetchCreator(supabaseUrl, sbKey, slug) {

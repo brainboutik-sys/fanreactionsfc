@@ -2,7 +2,9 @@
   publish = "."
   # Hashes JS/CSS into /assets/* and rewrites index.html. No bundler.
   # Skipped when CONTEXT=dev so local `netlify dev` does not dirty the tree.
-  command = "node netlify/fingerprint-assets.js"
+  # generate-og-images.js writes per-club / rankings preview cards first;
+  # a failed public data fetch still exits 0 and pages keep the default card.
+  command = "node netlify/generate-og-images.js && node netlify/fingerprint-assets.js"
   functions = "netlify/functions"
 
 # Bundle index.html with the creator-og / club-og functions so they can
@@ -10,11 +12,11 @@
 [functions."creator-og"]
   included_files = ["index.html"]
 [functions."club-og"]
-  included_files = ["index.html"]
+  included_files = ["index.html", "img/og/manifest.json"]
 [functions."news-article"]
   included_files = ["index.html"]
 [functions."rankings"]
-  included_files = ["index.html"]
+  included_files = ["index.html", "img/og/manifest.json"]
 [functions."discover"]
   included_files = ["index.html"]
 [functions."news"]

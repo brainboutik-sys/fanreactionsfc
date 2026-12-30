@@ -26,5 +26,8 @@ build/
 # Content-hashed JS/CSS written by netlify/fingerprint-assets.js
 /assets/
 
+# Build-time link-preview cards (netlify/generate-og-images.js)
+/img/og/
+
 # Utility scripts (DB migrations, avatar fetchers)
 scripts/

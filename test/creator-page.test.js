@@ -27,25 +27,6 @@ test('30-day subscriber change uses the first and last snapshot in the window', 
   const change = page.seriesChange(page.filterSince(page.parseHistory(rows, 'subscriber_count'), NOW, 30));
   assert.equal(change, 100);
   assert.equal(page.subscriberChangeLabel(change), '+100 in 30 days');
-  const html = page.subscriberGraphHtml(rows, { now: NOW, rangeDays: 30 });
-  assert.match(html, /id="creator-sub-graph"/);
-  assert.match(html, /\+100/);
-  assert.match(html, /sub-sparkline/);
-  assert.match(html, /YouTube rounds public subscriber counts/);
-  assert.doesNotMatch(html, /data-sub-range="90"/);
-});
-
-test('a longer subscriber range appears only when the history is usable', () => {
-  const short = [historyPoint(10, 100), historyPoint(0, 120)];
-  assert.equal(page.longerSubscriberRangeUsable(short, NOW), false);
-
-  const long = [];
-  for (let d = 80; d >= 0; d -= 5) long.push(historyPoint(d, 1000 + (80 - d)));
-  assert.equal(page.longerSubscriberRangeUsable(long, NOW), true);
-  const html = page.subscriberGraphHtml(long, { now: NOW, rangeDays: 30 });
-  assert.match(html, /data-sub-range="90"/);
-  const longer = page.subscriberGraphHtml(long, { now: NOW, rangeDays: 90 });
-  assert.match(longer, /last 90 days/);
 });
 
 test('the channel views graph stays hidden until two snapshots exist', () => {
@@ -84,6 +65,7 @@ test('tracked highlights use the latest snapshot and stored titles, labelled as 
   assert.doesNotMatch(html, /\bever\b/i);
   const untitled = page.trackedHighlightsHtml(page.trackedHighlights(metrics, {}));
   assert.match(untitled, /Recent upload/);
+  assert.match(untitled, /i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11}\/mqdefault\.jpg/);
 });
 
 test('battle record hides when there are no battles', () => {
@@ -92,6 +74,9 @@ test('battle record hides when there are no battles', () => {
   const record = page.battleRecord(3, 1);
   assert.equal(record.winRate, 0.75);
   const html = page.battleRecordHtml(record);
+  assert.match(html, /cp-battle-icon--wins/);
+  assert.match(html, /cp-battle-icon--losses/);
+  assert.match(html, /stroke-dasharray="\d+ 100"/);
   assert.match(html, /Wins/);
   assert.match(html, />3</);
   assert.match(html, />1</);
@@ -204,6 +189,7 @@ test('creator prerender puts the 30-day change in HTML and hides owner clicks', 
       return { ok: false, status: 404, json: async () => ({ code: 'PGRST205' }) };
     }
     if (u.includes('team=eq')) return { ok: true, json: async () => [] };
+    if (u.includes('order=team.asc')) return { ok: true, json: async () => [{ slug: 'harry-mansell', team: 'Wolves', subscriber_count: 50000 }].concat(Array.from({ length: 5 }, (_, i) => ({ slug: 'peer-' + i, team: 'Wolves', subscriber_count: i < 1 ? 50000 + 1000 : 1 }))) };
     if (u.includes('frfc_streamers')) {
       return {
         ok: true,
@@ -229,10 +215,10 @@ test('creator prerender puts the 30-day change in HTML and hides owner clicks', 
     const res = await handler({ path: '/creators/harry-mansell' });
     assert.equal(res.statusCode, 200);
     assert.match(res.body, /\+1\.0K in 30 days|\+1000 in 30 days|\+1,000 in 30 days/);
-    assert.match(res.body, /id="creator-sub-graph"/);
+    assert.doesNotMatch(res.body, /id="creator-sub-graph"/);
     assert.match(res.body, /id="creator-peer-rank"/);
     assert.match(res.body, /2 of 6/);
-    assert.match(res.body, /Week on week/);
+    assert.match(res.body, /Overall rank/);
     assert.match(res.body, /Tracked recent uploads/);
     assert.match(res.body, /Wolves watchalongs\./);
     assert.match(res.body, /Is this your channel/);

@@ -469,22 +469,24 @@ test('the click migration adds live_hub and streamwall_play and has a rollback',
 
 test('a busy Saturday stays under 70 percent of the 10,000 unit pool', () => {
   // Official units: channels.list, playlistItems.list and videos.list are
-  // 1 each. sync-background's quota_used adds 5+3+1=9, so 6,948 on that
-  // counter is 772 creators × 9, which is 2,316 official units.
+  // 1 each. sync-background looks up stored channel ids and video details
+  // in batches of 50. playlistItems stays one call per creator.
+  // quota_used is still the legacy weighted 9 and is not used here.
   // search.list is a separate 100-call bucket and is not in this total.
-  const syncRun = 6948 / 9 * 3;
+  const creators = 772;
+  const syncRun = Math.ceil(creators / 50) + creators + Math.ceil((creators * 5) / 50);
   const syncDay = syncRun * 2;
   const liveCheck = Math.ceil((474 * 2) / 50) * 48;
   const playlist = 326 * 2;
   const discoveryVideos = Math.ceil((326 * 5) / 50) * 2;
   const recheckVideos = Math.ceil((326 * 2) / 50) * 24;
   const total = syncDay + liveCheck + playlist + discoveryVideos + recheckVideos;
-  assert.equal(syncRun, 2316);
+  assert.equal(syncRun, 866);
   assert.equal(liveCheck, 912);
   assert.equal(playlist, 652);
   assert.equal(discoveryVideos, 66);
   assert.equal(recheckVideos, 336);
-  assert.equal(total, 6598);
+  assert.equal(total, 3698);
   assert.ok(total < 7000);
   assert.ok(total / 10000 < 0.7);
 });

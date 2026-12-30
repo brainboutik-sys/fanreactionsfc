@@ -1065,15 +1065,29 @@ async function loadAndRenderHealth() {
         return stat(r.job_type, statusBadge(r.status), timeAgo(r.started_at));
       }).join('') +
     '</div>';
-    html += '<div class="admin-card"><div class="admin-card-header"><span class="admin-card-title">Recent Runs</span></div><div class="admin-card-body no-pad"><table class="admin-table"><thead><tr><th>Job</th><th>Status</th><th>Started</th><th>Processed</th><th>Failed</th><th>Quota</th></tr></thead><tbody>' +
+    html += '<div class="admin-card"><div class="admin-card-header"><span class="admin-card-title">Recent Runs</span></div><div class="admin-card-body no-pad"><table class="admin-table"><thead><tr><th>Job</th><th>Status</th><th>Started</th><th>Processed</th><th>Failed</th><th>Quota units</th></tr></thead><tbody>' +
       runs.map(function(r) {
-        return '<tr><td class="row-name">' + escHtml(r.job_type) + '</td><td>' + statusBadge(r.status) + '</td><td class="row-dim">' + timeAgo(r.started_at) + '</td><td>' + r.items_processed + '</td><td>' + r.items_failed + '</td><td>' + (r.quota_used == null ? '&mdash;' : r.quota_used) + '</td></tr>';
+        return '<tr><td class="row-name">' + escHtml(r.job_type) + '</td><td>' + statusBadge(r.status) + '</td><td class="row-dim">' + timeAgo(r.started_at) + '</td><td>' + r.items_processed + '</td><td>' + r.items_failed + '</td><td>' + reportedQuota(r) + '</td></tr>';
       }).join('') +
     '</tbody></table></div></div>';
   }
 
   var toggle = '<button class="admin-toggle-sidebar" onclick="document.getElementById(\'adminSidebar\').classList.toggle(\'open\')">&#9776;</button>';
   content.innerHTML = toggle + html;
+}
+
+// YouTube reporting uses details.quota_units_official. quota_used is a
+// legacy weighted counter (9 per creator) and is not real YouTube units.
+function reportedQuota(run) {
+  var details = run && run.details;
+  if (details && typeof details === 'string') {
+    try { details = JSON.parse(details); } catch (e) { details = null; }
+  }
+  if (details && typeof details.quota_units_official === 'number') {
+    return details.quota_units_official;
+  }
+  if (run && run.quota_used != null) return run.quota_used;
+  return '&mdash;';
 }
 
 // ── Users page ───────────────────────────────────────────────────────────────

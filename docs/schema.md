@@ -211,8 +211,9 @@ anyone. Low-sensitivity, left open because the submit flow reads for duplicate d
 Created in `supabase/migrations/20260808061927_create_articles_and_job_runs.sql`.
 Columns: `job_type`, `started_at`, `finished_at`, `status`
 (`running|success|partial|failed`), `items_processed`, `items_failed`,
-`quota_used` (weighted; sync-background stores 9 per creator that reaches a
-channel lookup), `error_summary` (jsonb). RLS: SELECT for `health.view`
+`quota_used` (legacy weighted counter; sync-background stores 9 per creator
+that reaches a channel lookup — not YouTube units), `error_summary` (jsonb).
+RLS: SELECT for `health.view`
 (`supabase/migrations/20260827071419_retrofit_editorial_queue_logs_health_rls.sql`).
 The service role writes the rows.
 
@@ -224,11 +225,14 @@ The service role writes the rows.
 creator has no slug. Reasons are short: `no_handle_no_id`,
 `channel_not_found_by_handle_or_id`, `patch_failed_<status>`,
 `exception:<message>` (message trimmed to 120 characters).
-`quota_units_official` counts YouTube Data API requests (1 unit each),
-including a `channels.list` by `youtube_channel_id` when the @handle is
-missing or returns no item. `quota_used` stays the weighted 9. If `details`
-is not there yet, the job-run update is retried without it and the sync
-still finishes. Undo with
+`quota_units_official` counts YouTube Data API requests (1 unit each).
+Channel lookups use stored `youtube_channel_id` in batches of up to 50;
+`forHandle` runs only when a row has no stored id, or a stored id is not
+returned. Video details are fetched across creators in batches of up to 50
+ids. `quota_used` stays the weighted 9 and must not be read as YouTube
+units. Admin health shows `details.quota_units_official` when it is
+present. If `details` is not there yet, the job-run update is retried
+without it and the sync still finishes. Undo with
 `supabase/migrations/20261130082800_add_frfc_job_runs_details.rollback.sql`
 (`alter table public.frfc_job_runs drop column if exists details`).
 

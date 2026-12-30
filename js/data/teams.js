@@ -167,7 +167,7 @@ const TEAM_TO_LEAGUE = {};
     'Championship': ['Birmingham','Blackburn','Bristol City','Burnley','Charlton','Derby','Leicester','Middlesbrough','Millwall','Norwich','Oxford Utd','Portsmouth','Preston','QPR','Sheffield Utd','Sheffield Wed','Southampton','Stoke','Swansea','Watford','West Brom','West Ham','Wolves','Wrexham'],
     'La Liga': ['Barcelona','Real Madrid','Atletico Madrid','Sevilla','Real Betis','Real Sociedad','Villarreal','Athletic Bilbao','Valencia','Celta Vigo','Espanyol','Getafe','Osasuna','Mallorca','Rayo Vallecano','Girona','Las Palmas','Alaves','Valladolid','Leganes'],
     'Serie A': ['Juventus','AC Milan','Inter Milan','Napoli','Roma','Lazio','Atalanta','Fiorentina','Bologna','Torino','Udinese','Monza','Empoli','Genoa','Cagliari','Lecce','Hellas Verona','Parma','Venezia','Como'],
-    'Bundesliga': ['Bayern Munich','Borussia Dortmund','RB Leipzig','Bayer Leverkusen','Union Berlin','Freiburg','Eintracht Frankfurt','Wolfsburg','Mainz','Borussia Monchengladbach','Hoffenheim','Werder Bremen','Augsburg','Bochum','Heidenheim','Stuttgart','Holstein Kiel','St. Pauli'],
+    'Bundesliga': ['Bayern Munich','Borussia Dortmund','RB Leipzig','Bayer Leverkusen','Union Berlin','Freiburg','Eintracht Frankfurt','Wolfsburg','Mainz','Borussia Monchengladbach','Hoffenheim','Werder Bremen','Augsburg','Bochum','Heidenheim','Stuttgart','Holstein Kiel','St. Pauli','1. FC Köln','Hamburger SV','Schalke 04'],
     'Ligue 1': ['PSG','Marseille','Lyon','Monaco','Lille','Nice','Rennes','Lens','Strasbourg','Nantes','Montpellier','Toulouse','Brest','Reims','Le Havre','Auxerre','Angers','Saint-Etienne']
   };
   for (const [league, teams] of Object.entries(map)) {
@@ -186,8 +186,11 @@ const TEAM_COLORS = {
   'Sevilla':['#D6001C','#FFFFFF'],'Real Betis':['#00954C','#FFFFFF'],'Villarreal':['#FFCD00','#005187'],
   'Juventus':['#000000','#FFFFFF'],'AC Milan':['#FB090B','#000000'],'Inter Milan':['#010E80','#FCBB09'],
   'Napoli':['#12A0D7','#FFFFFF'],'Roma':['#8E1F2F','#F0BC42'],'Lazio':['#87D8F7','#FFFFFF'],
+  'Athletic Bilbao':['#EE2523','#FFFFFF'],'Valencia':['#FFFFFF','#EE3524'],'Celta Vigo':['#6CACE4','#FFFFFF'],
   'Bayern Munich':['#DC052D','#FFFFFF'],'Borussia Dortmund':['#FDE100','#000000'],'RB Leipzig':['#DD0741','#FFFFFF'],
   'Bayer Leverkusen':['#E32221','#000000'],'Eintracht Frankfurt':['#E1000F','#000000'],
+  'Stuttgart':['#E32219','#FFFFFF'],'Borussia Monchengladbach':['#000000','#FFFFFF'],'Werder Bremen':['#009655','#FFFFFF'],
+  '1. FC Köln':['#ED1C24','#FFFFFF'],'Hamburger SV':['#1E5CB3','#FFFFFF'],'Schalke 04':['#004B9C','#FFFFFF'],
   'PSG':['#004170','#DA291C'],'Marseille':['#2FAEE0','#FFFFFF'],'Lyon':['#1A3C8F','#ED1C24'],
   'Monaco':['#E7001E','#FFFFFF'],'Lille':['#D20026','#FFFFFF'],
   'Leicester':['#003090','#FDBE11'],'Southampton':['#D71920','#FFFFFF'],'Sheffield Utd':['#EE2737','#FFFFFF'],

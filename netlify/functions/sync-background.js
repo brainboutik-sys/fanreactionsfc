@@ -29,15 +29,12 @@
 // Two quota numbers, on purpose:
 // quota_used adds 9 per creator that reaches a channel lookup (channels 5,
 // playlistItems 3, videos 1) and is what frfc_job_runs.quota_used stores.
-// A second channels.list by stored youtube_channel_id does not add another
-// 5, so a creator who needs that fallback still contributes 9. The weight
-// stays put so the trend line matches older runs.
-// quota_units_official counts each YouTube Data API HTTP request once:
-// channels, playlistItems, videos, and that id fallback. Those methods cost
-// 1 unit each, so this is the figure on the YouTube quota dashboard. A
-// normal creator is 3; a changed @handle is 4. The weighted 9 overstates
-// the dashboard by about 3×. Two runs plus live-check stays under 70% of
-// the 10,000 unit daily quota.
+// The weight stays put so the trend line matches older runs. It is not
+// YouTube units: channels.list, playlistItems.list and videos.list cost 1
+// unit per HTTP call, and those calls are batched (up to 50 ids).
+// quota_units_official counts each YouTube Data API HTTP request once.
+// That is the figure on the YouTube quota dashboard, and the figure
+// reporting should show.
 //
 // NOTE: is_live / live_video_id are deliberately NOT touched here — the
 // live-check function (every 5 min) owns those fields.
@@ -45,6 +42,7 @@
 const SCHEDULE = '0 7,15 * * *';
 const JOB_TYPE = 'sync-background';
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
+const YT_BATCH_SIZE = 50;
 
 exports.SCHEDULE = SCHEDULE;
 exports.JOB_TYPE = JOB_TYPE;
@@ -88,24 +86,40 @@ function storedChannelId(creator) {
   return trimmed || null;
 }
 
+function chunkList(list, size) {
+  const items = Array.isArray(list) ? list : [];
+  const batchSize = size > 0 ? size : YT_BATCH_SIZE;
+  const out = [];
+  for (let i = 0; i < items.length; i += batchSize) out.push(items.slice(i, i + batchSize));
+  return out;
+}
+
 // Next channels.list, or a terminal reason. `seen` is the previous step's
-// seen object. The id call is only planned once the handle was tried, or
-// when the URL has no @handle. An empty forHandle result is what makes the
-// caller ask for the next step; this function does not look at items.
+// seen object. Stored youtube_channel_id is tried first. forHandle is only
+// planned when there is no stored id, or after a stored id was not returned.
+// The existing id fallback still runs after a handle miss. An empty result
+// is what makes the caller ask for the next step; this function does not
+// look at items.
 function channelLookupStep(creator, seen) {
   const handle = handleFromChannelUrl(creator && creator.channel_url);
   const channelId = storedChannelId(creator);
-  const state = seen || { handleTried: false, idTried: false };
-  if (handle && !state.handleTried) {
-    return {
-      call: { forHandle: handle },
-      seen: { handleTried: true, idTried: !!state.idTried },
-    };
-  }
+  const state = seen || { handleTried: false, idTried: false, idFallbackTried: false };
   if (channelId && !state.idTried) {
     return {
       call: { id: channelId },
-      seen: { handleTried: true, idTried: true },
+      seen: { handleTried: !!state.handleTried, idTried: true, idFallbackTried: !!state.idFallbackTried },
+    };
+  }
+  if (handle && !state.handleTried) {
+    return {
+      call: { forHandle: handle },
+      seen: { handleTried: true, idTried: !!state.idTried, idFallbackTried: !!state.idFallbackTried },
+    };
+  }
+  if (channelId && state.handleTried && !state.idFallbackTried) {
+    return {
+      call: { id: channelId },
+      seen: { handleTried: true, idTried: true, idFallbackTried: true },
     };
   }
   if (!handle && !channelId) return { reason: 'no_handle_no_id', seen: state };
@@ -126,10 +140,66 @@ function exceptionReason(error) {
   return `exception:${message}`;
 }
 
+function applyVideoDetails(update, creatorId, vids, items, videoMetricRows) {
+  const latest = vids[0];
+  const latestDetail = items.find(it => it.id === latest.videoId);
+  if (latestDetail) {
+    update.latest_video_views = parseInt(latestDetail.statistics && latestDetail.statistics.viewCount) || 0;
+  }
+
+  const now = Date.now();
+  let soonest = null;
+  for (const it of items) {
+    const sched = it.liveStreamingDetails && it.liveStreamingDetails.scheduledStartTime;
+    const state = it.snippet && it.snippet.liveBroadcastContent;
+    if (state !== 'upcoming' || !sched) continue;
+    const schedMs = new Date(sched).getTime();
+    if (!schedMs || schedMs < now) continue;
+    if (!soonest || schedMs < soonest.ms) {
+      soonest = { ms: schedMs, it: it, sched: sched };
+    }
+  }
+  if (soonest) {
+    const it = soonest.it;
+    const sn = it.snippet || {};
+    update.upcoming_video_id = it.id;
+    update.upcoming_video_title = sn.title || '';
+    update.upcoming_video_thumbnail = `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`;
+    update.upcoming_video_scheduled_at = soonest.sched;
+  }
+
+  videoMetricRows.push(...items.map(it => ({
+    creator_id: creatorId,
+    video_id: it.id,
+    views: parseInt(it.statistics && it.statistics.viewCount) || 0,
+    likes: it.statistics && it.statistics.likeCount != null ? parseInt(it.statistics.likeCount) : null,
+    comments: it.statistics && it.statistics.commentCount != null ? parseInt(it.statistics.commentCount) : null,
+  })));
+}
+
+function uploadFrequencyFromVids(vids) {
+  const dates = (vids || []).map(v => v.publishedAt).filter(Boolean);
+  if (dates.length < 2) return null;
+  const sorted = dates.map(d => new Date(d).getTime()).sort((a, b) => b - a);
+  const gaps = [];
+  for (let g = 0; g < sorted.length - 1; g++) gaps.push((sorted[g] - sorted[g + 1]) / 86400000);
+  const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  return avg < 2 ? 'Daily' :
+    avg < 2.5 ? '5x/week' :
+    avg < 3.5 ? '3x/week' :
+    avg < 5 ? '2x/week' :
+    avg < 10 ? 'Weekly' :
+    avg < 20 ? 'Biweekly' :
+    avg < 45 ? 'Monthly' : 'Inactive';
+}
+
 exports.handleFromChannelUrl = handleFromChannelUrl;
 exports.channelLookupStep = channelLookupStep;
 exports.failureItem = failureItem;
 exports.exceptionReason = exceptionReason;
+exports.chunkList = chunkList;
+exports.YT_BATCH_SIZE = YT_BATCH_SIZE;
+exports.storedChannelId = storedChannelId;
 
 exports.handler = async (event) => {
   const nextRun = scheduledNextRun(event);
@@ -164,39 +234,131 @@ exports.handler = async (event) => {
     failedItems.push(failureItem(creator, reason));
   }
 
+  async function fetchChannelsByIds(ids) {
+    const byId = new Map();
+    const unique = [...new Set((ids || []).filter(Boolean))];
+    for (const batch of chunkList(unique, YT_BATCH_SIZE)) {
+      quotaUnitsOfficial += 1;
+      try {
+        const chData = await ytFetch(ytKey, 'channels', {
+          part: 'snippet,statistics,contentDetails',
+          id: batch.join(','),
+          maxResults: YT_BATCH_SIZE,
+        });
+        for (const item of chData.items || []) {
+          if (item && item.id) byId.set(item.id, item);
+        }
+      } catch (e) {
+        // A failed id batch must not drop every creator in it. Fall back to
+        // the existing one-id channels.list, then handle lookup later.
+        for (const id of batch) {
+          try {
+            quotaUnitsOfficial += 1;
+            const chData = await ytFetch(ytKey, 'channels', { part: 'snippet,statistics,contentDetails', id });
+            const item = chData.items && chData.items[0];
+            if (item && item.id) byId.set(item.id, item);
+          } catch (inner) { /* handle fallback still runs for this creator */ }
+        }
+      }
+    }
+    return byId;
+  }
+
+  async function fetchChannelByHandleOrId(creator) {
+    const handle = handleFromChannelUrl(creator && creator.channel_url);
+    const channelId = storedChannelId(creator);
+    let ch = null;
+    if (handle) {
+      quotaUnitsOfficial += 1;
+      const chData = await ytFetch(ytKey, 'channels', { part: 'snippet,statistics,contentDetails', forHandle: handle });
+      ch = chData.items && chData.items[0] || null;
+    }
+    // Existing id fallback: a handle miss still tries the stored channel id.
+    if (!ch && channelId) {
+      quotaUnitsOfficial += 1;
+      const chData = await ytFetch(ytKey, 'channels', { part: 'snippet,statistics,contentDetails', id: channelId });
+      ch = chData.items && chData.items[0] || null;
+    }
+    return ch;
+  }
+
+  async function fetchVideosByIds(ids) {
+    const byId = new Map();
+    const failedIds = new Set();
+    const unique = [...new Set((ids || []).filter(Boolean))];
+
+    async function fetchBatch(batch) {
+      quotaUnitsOfficial += 1;
+      const vidData = await ytFetch(ytKey, 'videos', { id: batch.join(','), part: 'snippet,statistics,liveStreamingDetails' });
+      for (const item of vidData.items || []) {
+        if (item && item.id) byId.set(item.id, item);
+      }
+    }
+
+    for (const batch of chunkList(unique, YT_BATCH_SIZE)) {
+      try {
+        await fetchBatch(batch);
+      } catch (e) {
+        try {
+          await fetchBatch(batch);
+        } catch (retryError) {
+          // Recover per id so one failed 50-id call cannot silently drop a
+          // creator's latest_video_views, upcoming stream, or metrics.
+          for (const id of batch) {
+            try {
+              await fetchBatch([id]);
+            } catch (inner) {
+              failedIds.add(id);
+            }
+          }
+        }
+      }
+    }
+    return { byId, failedIds };
+  }
+
+  const pending = [];
   for (const c of creators) {
     const opening = channelLookupStep(c, null);
     if (!opening.call) {
       recordFail(c, opening.reason || 'no_handle_no_id');
       continue;
     }
+    quota += 5;
+    pending.push(c);
+  }
 
+  const storedIds = pending.map(storedChannelId).filter(Boolean);
+  let channelsById = new Map();
+  try {
+    channelsById = storedIds.length ? await fetchChannelsByIds(storedIds) : new Map();
+  } catch (e) {
+    channelsById = new Map();
+  }
+
+  const resolved = [];
+  for (const c of pending) {
     try {
-      // 1. Channel metadata. Prefer the @handle. When that URL has none, or
-      // channels.list forHandle returns no item, use the stored channel id.
-      // channel_url is left as it is. youtube_channel_id is still refreshed
-      // from the channel we actually resolved.
-      quota += 5;
-      let step = opening;
-      let ch = null;
-      while (step && step.call) {
-        quotaUnitsOfficial += 1;
-        const params = { part: 'snippet,statistics,contentDetails' };
-        if (step.call.forHandle) params.forHandle = step.call.forHandle;
-        else params.id = step.call.id;
-        const chData = await ytFetch(ytKey, 'channels', params);
-        const item = chData.items && chData.items[0];
-        if (item) {
-          ch = item;
-          break;
-        }
-        step = channelLookupStep(c, step.seen);
-      }
+      const channelId = storedChannelId(c);
+      let ch = channelId ? channelsById.get(channelId) || null : null;
+      // forHandle only when there is no stored id, or the stored id was not
+      // returned. A percent-encoded handle is not looked up when the id hit.
+      if (!ch) ch = await fetchChannelByHandleOrId(c);
       if (!ch) {
-        recordFail(c, (step && step.reason) || 'channel_not_found_by_handle_or_id');
+        recordFail(c, 'channel_not_found_by_handle_or_id');
         continue;
       }
+      resolved.push({ creator: c, channel: ch });
+    } catch (e) {
+      recordFail(c, exceptionReason(e));
+    }
+  }
 
+  const works = [];
+  for (const row of resolved) {
+    const c = row.creator;
+    const ch = row.channel;
+    try {
       const stats = ch.statistics || {};
       const snippet = ch.snippet || {};
       const uploadsPlaylist = ch.contentDetails && ch.contentDetails.relatedPlaylists && ch.contentDetails.relatedPlaylists.uploads;
@@ -226,7 +388,7 @@ exports.handler = async (event) => {
       update.upcoming_video_thumbnail = null;
       update.upcoming_video_scheduled_at = null;
 
-      // 2. Latest uploads
+      let vids = [];
       if (uploadsPlaylist) {
         try {
           quota += 3;
@@ -236,7 +398,7 @@ exports.handler = async (event) => {
             part: 'snippet',
             maxResults: 5,
           });
-          const vids = (plData.items || [])
+          vids = (plData.items || [])
             .map(item => ({
               videoId: item.snippet && item.snippet.resourceId && item.snippet.resourceId.videoId,
               publishedAt: item.snippet && item.snippet.publishedAt,
@@ -256,80 +418,53 @@ exports.handler = async (event) => {
             videoPublishRows.push(...publishRowsFromVids(c.id, vids));
             // Titles come from the same playlist items. No extra YouTube call.
 
-            // 3. Batch-fetch details for all up-to-5 recent videos — same
-            // cost as a single-ID request, and lets us detect upcoming
-            // scheduled livestreams in the process.
-            try {
-              quota += 1;
-              quotaUnitsOfficial += 1;
-              const ids = vids.map(v => v.videoId).join(',');
-              const vidData = await ytFetch(ytKey, 'videos', { id: ids, part: 'snippet,statistics,liveStreamingDetails' });
-              const items = vidData.items || [];
-
-              // Latest video stats from the first returned item whose id matches latest
-              const latestDetail = items.find(it => it.id === latest.videoId);
-              if (latestDetail) {
-                update.latest_video_views = parseInt(latestDetail.statistics && latestDetail.statistics.viewCount) || 0;
-              }
-
-              // Find the soonest upcoming scheduled livestream across the 5 items
-              const now = Date.now();
-              let soonest = null;
-              for (const it of items) {
-                const sched = it.liveStreamingDetails && it.liveStreamingDetails.scheduledStartTime;
-                const state = it.snippet && it.snippet.liveBroadcastContent;
-                if (state !== 'upcoming' || !sched) continue;
-                const schedMs = new Date(sched).getTime();
-                if (!schedMs || schedMs < now) continue; // already passed
-                if (!soonest || schedMs < soonest.ms) {
-                  soonest = { ms: schedMs, it: it, sched: sched };
-                }
-              }
-              if (soonest) {
-                const it = soonest.it;
-                const sn = it.snippet || {};
-                update.upcoming_video_id = it.id;
-                update.upcoming_video_title = sn.title || '';
-                update.upcoming_video_thumbnail = `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`;
-                update.upcoming_video_scheduled_at = soonest.sched;
-              }
-
-              // Snapshot every fetched video's stats — this is data already
-              // paid for by the request above (no extra quota), just not
-              // persisted per-video until now. Weekly ranking calculations
-              // (Epic 2) read this history instead of only ever seeing
-              // "latest video" for whichever video happened to be newest
-              // at sync time.
-              videoMetricRows.push(...items.map(it => ({
-                creator_id: c.id,
-                video_id: it.id,
-                views: parseInt(it.statistics && it.statistics.viewCount) || 0,
-                likes: it.statistics && it.statistics.likeCount != null ? parseInt(it.statistics.likeCount) : null,
-                comments: it.statistics && it.statistics.commentCount != null ? parseInt(it.statistics.commentCount) : null,
-              })));
-            } catch (e) { /* video detail fetch failed, continue with playlist-only data */ }
-
-            // 4. Upload frequency
-            const dates = vids.map(v => v.publishedAt).filter(Boolean);
-            if (dates.length >= 2) {
-              const sorted = dates.map(d => new Date(d).getTime()).sort((a, b) => b - a);
-              const gaps = [];
-              for (let g = 0; g < sorted.length - 1; g++) gaps.push((sorted[g] - sorted[g + 1]) / 86400000);
-              const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-              update.upload_frequency =
-                avg < 2 ? 'Daily' :
-                avg < 2.5 ? '5x/week' :
-                avg < 3.5 ? '3x/week' :
-                avg < 5 ? '2x/week' :
-                avg < 10 ? 'Weekly' :
-                avg < 20 ? 'Biweekly' :
-                avg < 45 ? 'Monthly' : 'Inactive';
-            }
+            const frequency = uploadFrequencyFromVids(vids);
+            if (frequency) update.upload_frequency = frequency;
+            quota += 1;
           }
         } catch (e) { /* playlist fetch failed, proceed with channel-only data */ }
       }
 
-      // 5. Persist creator update
+      works.push({ creator: c, update, vids });
+    } catch (e) {
+      recordFail(c, exceptionReason(e));
+    }
+  }
+
+  const videoIds = [];
+  for (const work of works) {
+    for (const v of work.vids) videoIds.push(v.videoId);
+  }
+  const videoFetch = videoIds.length ? await fetchVideosByIds(videoIds) : { byId: new Map(), failedIds: new Set() };
+
+  for (const work of works) {
+    const c = work.creator;
+    const update = work.update;
+    const vids = work.vids;
+    let videoStatsFailed = false;
+    try {
+      if (vids.length) {
+        const missing = vids.filter(v => videoFetch.failedIds.has(v.videoId));
+        if (missing.length) {
+          // Last chance for this creator alone, so a failed batch is not a
+          // silent stats drop.
+          try {
+            quotaUnitsOfficial += 1;
+            const ids = vids.map(v => v.videoId).join(',');
+            const vidData = await ytFetch(ytKey, 'videos', { id: ids, part: 'snippet,statistics,liveStreamingDetails' });
+            const items = vidData.items || [];
+            applyVideoDetails(update, c.id, vids, items, videoMetricRows);
+          } catch (e) {
+            videoStatsFailed = true;
+          }
+        } else {
+          const items = vids.map(v => videoFetch.byId.get(v.videoId)).filter(Boolean);
+          applyVideoDetails(update, c.id, vids, items, videoMetricRows);
+        }
+      }
+
+      // Persist creator update even when video stats failed, so channel
+      // fields are not lost. The failure is recorded below.
       const patchRes = await fetch(
         `${supabaseUrl}/rest/v1/frfc_streamers?id=eq.${encodeURIComponent(c.id)}`,
         {
@@ -348,7 +483,6 @@ exports.handler = async (event) => {
         continue;
       }
 
-      // 6. Record subscriber history
       if (update.subscriber_count > 0) {
         await fetch(`${supabaseUrl}/rest/v1/frfc_subscriber_history`, {
           method: 'POST',
@@ -362,10 +496,13 @@ exports.handler = async (event) => {
         });
       }
 
-      // 7. Channel total views. channels.list already returned viewCount.
-      // A missing table (migration not applied) is ignored.
       if (update.total_view_count > 0) {
         viewHistoryRows.push({ creator_id: c.id, view_count: update.total_view_count });
+      }
+
+      if (videoStatsFailed) {
+        recordFail(c, 'video_details_failed');
+        continue;
       }
 
       okCount++;
@@ -412,6 +549,17 @@ exports.handler = async (event) => {
       viewHistoryMigrationRequired = !!viewResult.migration_required;
     } catch (e) { /* view history never fails the creator sync */ }
   }
+
+  const creatorOrder = new Map(creators.map((c, i) => [String(c.id), i]));
+  failedItems.sort((a, b) => {
+    const aKey = a.id != null ? String(a.id) : null;
+    const bKey = b.id != null ? String(b.id) : null;
+    const aCreator = creators.find((c) => (a.slug && String(c.slug || '').trim() === a.slug) || (aKey && String(c.id) === aKey));
+    const bCreator = creators.find((c) => (b.slug && String(c.slug || '').trim() === b.slug) || (bKey && String(c.id) === bKey));
+    const aIdx = aCreator ? creatorOrder.get(String(aCreator.id)) : creators.length;
+    const bIdx = bCreator ? creatorOrder.get(String(bCreator.id)) : creators.length;
+    return aIdx - bIdx;
+  });
 
   await finishJobRun(supabaseUrl, sbKey, jobRunId, {
     status: failCount === 0 ? 'success' : (okCount > 0 ? 'partial' : 'failed'),

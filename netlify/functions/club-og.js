@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { hubYoutubeCta, liveMatchWindowEnabled } = require('../../js/lib/live-match-window.js');
 const { clubInMatchWindow } = require('../../js/lib/club-live-banner.js');
+const { applyOgImage, clubOgImage } = require('../../js/lib/og-preview.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -1368,7 +1369,7 @@ function jsonForScript(value) {
   });
 }
 
-function applyPage(html, { title, description, url, bodyHtml, jsonLd, noindex }) {
+function applyPage(html, { title, description, url, bodyHtml, jsonLd, noindex, ogImage }) {
   let out = html;
   out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
   out = out.replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}">`);
@@ -1376,6 +1377,7 @@ function applyPage(html, { title, description, url, bodyHtml, jsonLd, noindex })
   out = out.replace(/<meta name="twitter:title"[^>]*>/, () => `<meta name="twitter:title" content="${esc(title)}">`);
   out = out.replace(/<meta property="og:description"[^>]*>/, () => `<meta property="og:description" content="${esc(description)}">`);
   out = out.replace(/<meta property="og:url"[^>]*>/, () => `<meta property="og:url" content="${esc(url)}">`);
+  if (ogImage) out = applyOgImage(out, ogImage, esc);
   if (noindex) {
     out = out.replace('<head>', () => '<head>\n  <meta name="robots" content="noindex, follow">');
   }
@@ -2118,7 +2120,14 @@ exports.handler = async (event) => {
     '@graph': siteGraph().concat(graphNodes),
   };
 
-  return htmlResponse(200, applyPage(html, { title, description, url, bodyHtml, jsonLd }));
+  return htmlResponse(200, applyPage(html, {
+    title,
+    description,
+    url,
+    bodyHtml,
+    jsonLd,
+    ogImage: isMultiClub ? null : clubOgImage(clubSlug(club)),
+  }));
 };
 
 async function fetchActiveSponsorship(supabaseUrl, sbKey, clubSlugValue, directory) {

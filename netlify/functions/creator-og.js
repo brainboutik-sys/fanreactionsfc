@@ -16,6 +16,7 @@ const { fetchAllRows } = require('./_shared/supabase-page.js');
 const { loadCreatorDirectory, peerDirectoryRows } = require('./_shared/creator-directory.js');
 const peer = require('../../js/lib/peer-rank.js');
 const page = require('../../js/lib/creator-page.js');
+const { applyOgImage, DEFAULT_OG_IMAGE, DEFAULT_OG_TYPE } = require('../../js/lib/og-preview.js');
 const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
@@ -146,6 +147,14 @@ function jsonForScript(value) {
   });
 }
 
+function creatorOgImage(creator) {
+  return {
+    url: DEFAULT_OG_IMAGE,
+    type: DEFAULT_OG_TYPE,
+    alt: ((creator && creator.name) || 'Creator') + ' on FanReactionsFC',
+  };
+}
+
 function applyPage(html, { title, description, url, image, bodyHtml, jsonLd, noindex }) {
   let out = html;
   out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
@@ -154,9 +163,11 @@ function applyPage(html, { title, description, url, image, bodyHtml, jsonLd, noi
   out = out.replace(/<meta name="twitter:title"[^>]*>/, () => `<meta name="twitter:title" content="${esc(title)}">`);
   out = out.replace(/<meta property="og:description"[^>]*>/, () => `<meta property="og:description" content="${esc(description)}">`);
   out = out.replace(/<meta property="og:url"[^>]*>/, () => `<meta property="og:url" content="${esc(url)}">`);
-  if (image) {
-    out = out.replace(/<meta property="og:image"[^>]*>/, () => `<meta property="og:image" content="${esc(image)}">`);
-    out = out.replace(/<meta name="twitter:image"[^>]*>/, () => `<meta name="twitter:image" content="${esc(image)}">`);
+  if (image) out = applyOgImage(out, typeof image === 'string' ? { url: image, type: DEFAULT_OG_TYPE } : image, esc);
+  if (!/name="twitter:card"/.test(out)) {
+    out = out.replace('<head>', '<head>\n  <meta name="twitter:card" content="summary_large_image">');
+  } else {
+    out = out.replace(/<meta name="twitter:card"[^>]*>/, '<meta name="twitter:card" content="summary_large_image">');
   }
   if (noindex) {
     out = out.replace('<head>', '<head>\n  <meta name="robots" content="noindex, follow">');
@@ -501,7 +512,7 @@ exports.handler = async (event) => {
   const subCount = Number(creator.subscriber_count) > 0 ? formatNum(creator.subscriber_count) : '';
   const title = creatorSeoTitle(creator.name, creator.team, canonicalSlug);
   const description = creatorSeoDescription(Object.assign({}, creator, { slug: canonicalSlug }));
-  const image = creator.avatar_url || `${SITE_URL}/img/logo-wide.be03ad74c9ba.png`;
+  const image = creatorOgImage(creator);
   const isOrg = MULTI_HOST.test(creator.name || '') || MULTI_HOST.test(canonicalSlug);
   const clubName = creatorClubName(creator.team);
   const clubHref = creator.team ? clubPath(creator.team) : '';

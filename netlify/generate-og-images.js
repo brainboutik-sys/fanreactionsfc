@@ -22,6 +22,7 @@ const { LEAGUES } = require('../js/data/teams.js');
 const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'img', 'og');
 const MANIFEST_PATH = path.join(OUT_DIR, 'manifest.json');
+const DIRECTORY_SNAPSHOT_PATH = path.join(__dirname, 'functions', '_shared', 'creator-directory.json');
 const RENDERER = path.join(__dirname, 'og-preview', 'render_club_preview.py');
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_iq6Dv3b9IYfNktis7WeZ-g_y7_DV0gm';
@@ -40,6 +41,17 @@ function emptyManifest(reason) {
 function writeManifest(manifest) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n');
+}
+
+function writeDirectorySnapshot(rows) {
+  const { slimRow, sortDirectory } = require('./functions/_shared/creator-directory.js');
+  const snapshot = {
+    generatedAt: new Date().toISOString(),
+    rows: sortDirectory((rows || []).map(slimRow).filter(Boolean)),
+  };
+  fs.mkdirSync(path.dirname(DIRECTORY_SNAPSHOT_PATH), { recursive: true });
+  fs.writeFileSync(DIRECTORY_SNAPSHOT_PATH, JSON.stringify(snapshot) + '\n');
+  return snapshot;
 }
 
 function pythonBin() {
@@ -74,7 +86,7 @@ async function fetchPublicStreamers() {
   const supabaseUrl = process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY || SUPABASE_ANON_KEY;
   const url = supabaseUrl.replace(/\/$/, '') +
-    '/rest/v1/frfc_streamers?select=name,slug,team,league,subscriber_count,content_types,channel_url&order=subscriber_count.desc.nullslast&limit=1000';
+    '/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=subscriber_count.desc.nullslast&limit=1000';
   const res = await fetch(url, {
     headers: { apikey: key, Authorization: 'Bearer ' + key, Accept: 'application/json' },
   });
@@ -111,6 +123,7 @@ async function generateOgImages(opts) {
   let rows;
   try {
     rows = options.rows || await fetchPublicStreamers();
+    writeDirectorySnapshot(rows);
   } catch (err) {
     const man = emptyManifest('fetch-failed: ' + (err && err.message ? err.message : err));
     writeManifest(man);
@@ -267,4 +280,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { generateOgImages, fetchPublicStreamers, emptyManifest, shouldRunFromCli };
+module.exports = { generateOgImages, fetchPublicStreamers, emptyManifest, shouldRunFromCli, writeDirectorySnapshot, DIRECTORY_SNAPSHOT_PATH };

@@ -262,12 +262,15 @@ test('legal copy discloses Stripe the same way in privacy, cookies and terms', a
   });
 });
 
-test('/account and /admin are noindex shells that still boot the SPA', async () => {
+test('/account and /admin are noindex 401 shells that still boot the SPA', async () => {
   assert.match(appJs, /updatePageMeta\('Account \| FanReactionsFC'[\s\S]*?noindex: true, nofollow: true/);
   assert.match(appJs, /updatePageMeta\('Admin \| FanReactionsFC'[\s\S]*?noindex: true, nofollow: true/);
   assert.match(appJs, /function renderAccount\(/);
   assert.match(appJs, /function renderAdmin\(/);
   assert.match(appJs, /script\.src = '\/js\/admin\.js'/);
+  assert.match(appJs, /if \(!currentUser\) return renderAuthRequired\('access your account settings'\)/);
+  assert.match(appJs, /if \(!currentUser\) return renderAuthRequired\('open the admin panel'\)/);
+  assert.match(appJs, /sb\.auth\.getUser\(\)/);
   const { handler } = require('../netlify/functions/private-pages.js');
   await withCwd(async () => {
     const accountSlash = await handler({ path: '/account/' });
@@ -275,9 +278,10 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
     assert.equal(accountSlash.headers.Location, 'https://fanreactionsfc.com/account');
 
     const account = await handler({ path: '/account' });
-    assert.equal(account.statusCode, 200);
+    assert.equal(account.statusCode, 401);
     assert.equal(account.headers['Cache-Control'], 'private, no-store');
     assert.equal(account.headers['X-Robots-Tag'], 'noindex, nofollow');
+    assert.equal(account.headers['WWW-Authenticate'], undefined);
     assert.match(account.body, /name="robots" content="noindex, nofollow"/);
     assert.match(account.body, /<h1 class="page-hero-title">Account<\/h1>/);
     assert.match(account.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/account"/);
@@ -288,9 +292,10 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
     assert.doesNotMatch(account.body, /<p class="subtitle">Loading/);
 
     const admin = await handler({ path: '/admin/creators' });
-    assert.equal(admin.statusCode, 200);
+    assert.equal(admin.statusCode, 401);
     assert.equal(admin.headers['Cache-Control'], 'private, no-store');
     assert.equal(admin.headers['X-Robots-Tag'], 'noindex, nofollow');
+    assert.equal(admin.headers['WWW-Authenticate'], undefined);
     assert.match(admin.body, /<h1 class="page-hero-title">Admin<\/h1>/);
     assert.match(admin.body, /src="\/js\/app\.js"/);
     assert.ok(admin.body.indexOf('/js/lib/admin-sync-patch.js') > 0);

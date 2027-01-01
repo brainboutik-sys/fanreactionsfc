@@ -271,7 +271,7 @@ test('the sync patch script loads only on /admin and /account, before admin.js',
     const account = await handler({ path: '/account' });
     const admin = await handler({ path: '/admin' });
     for (const res of [account, admin]) {
-      assert.equal(res.statusCode, 200);
+      assert.equal(res.statusCode, 401);
       const patchAtHtml = res.body.indexOf('/js/lib/admin-sync-patch.js');
       const appAt = res.body.indexOf('/js/app.js');
       assert.ok(patchAtHtml > 0 && appAt > patchAtHtml);

@@ -22,6 +22,8 @@ const { LEAGUES } = require('../js/data/teams.js');
 const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'img', 'og');
 const MANIFEST_PATH = path.join(OUT_DIR, 'manifest.json');
+const BROWSER_SNAPSHOT_PATH = path.join(ROOT, 'data', 'creators-directory.json');
+const BROWSER_DIRECTORY_SELECT = 'id,name,slug,team,league,channel_url,live_url,avatar_url,description,verified,is_verified,verified_until,content_types,subscriber_count,featured,total_view_count,video_count,channel_created_at,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,upload_frequency,channel_country,subscriber_count_prev,claimed_by,avatar_custom,featured_video_id,social_x,social_twitch,social_discord,social_tiktok,social_instagram,youtube_channel_id,last_youtube_sync';
 const RENDERER = path.join(__dirname, 'og-preview', 'render_club_preview.py');
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_iq6Dv3b9IYfNktis7WeZ-g_y7_DV0gm';
@@ -40,6 +42,27 @@ function emptyManifest(reason) {
 function writeManifest(manifest) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n');
+}
+
+function stripLiveFields(row) {
+  const out = Object.assign({}, row);
+  delete out.is_live;
+  delete out.live_video_id;
+  delete out.upcoming_video_id;
+  delete out.upcoming_video_title;
+  delete out.upcoming_video_thumbnail;
+  delete out.upcoming_video_scheduled_at;
+  return out;
+}
+
+function writeBrowserDirectorySnapshot(rows) {
+  const snapshot = {
+    generatedAt: new Date().toISOString(),
+    creators: (rows || []).map(stripLiveFields),
+  };
+  fs.mkdirSync(path.dirname(BROWSER_SNAPSHOT_PATH), { recursive: true });
+  fs.writeFileSync(BROWSER_SNAPSHOT_PATH, JSON.stringify(snapshot) + '\n');
+  return snapshot;
 }
 
 function pythonBin() {
@@ -73,11 +96,13 @@ async function fetchPublicStreamers() {
   }
   const supabaseUrl = process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY || SUPABASE_ANON_KEY;
-  const url = supabaseUrl.replace(/\/$/, '') +
-    '/rest/v1/frfc_streamers?select=name,slug,team,league,subscriber_count,content_types,channel_url&order=subscriber_count.desc.nullslast&limit=1000';
-  const res = await fetch(url, {
-    headers: { apikey: key, Authorization: 'Bearer ' + key, Accept: 'application/json' },
-  });
+  const base = supabaseUrl.replace(/\/$/, '') + '/rest/v1/frfc_streamers?select=';
+  const order = '&order=subscriber_count.desc.nullslast&limit=1000';
+  const headers = { apikey: key, Authorization: 'Bearer ' + key, Accept: 'application/json' };
+  let res = await fetch(base + BROWSER_DIRECTORY_SELECT + order, { headers });
+  if (!res.ok) {
+    res = await fetch(base + 'name,slug,team,league,subscriber_count,content_types,channel_url' + order, { headers });
+  }
   if (!res.ok) throw new Error('streamers fetch HTTP ' + res.status);
   const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error('streamers fetch returned non-array');
@@ -111,6 +136,7 @@ async function generateOgImages(opts) {
   let rows;
   try {
     rows = options.rows || await fetchPublicStreamers();
+    writeBrowserDirectorySnapshot(rows);
   } catch (err) {
     const man = emptyManifest('fetch-failed: ' + (err && err.message ? err.message : err));
     writeManifest(man);
@@ -267,4 +293,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { generateOgImages, fetchPublicStreamers, emptyManifest, shouldRunFromCli };
+module.exports = { generateOgImages, fetchPublicStreamers, emptyManifest, shouldRunFromCli, writeBrowserDirectorySnapshot, BROWSER_SNAPSHOT_PATH, BROWSER_DIRECTORY_SELECT };

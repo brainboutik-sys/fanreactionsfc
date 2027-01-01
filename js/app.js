@@ -851,6 +851,9 @@ async function signOut() {
 // perfectly good cached view. First-ever visit (no cache) still blocks
 // on the network, same as before.
 const CREATORS_CACHE_KEY = 'frfc_creators_cache_v2';
+const CREATORS_CACHE_TTL_MS = 20 * 60 * 1000;
+const CREATOR_DIRECTORY_SELECT = 'id,name,slug,team,league,channel_url,live_url,avatar_url,description,verified,is_verified,verified_until,content_types,subscriber_count,featured,total_view_count,video_count,channel_created_at,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,upload_frequency,channel_country,subscriber_count_prev,claimed_by,avatar_custom,featured_video_id,social_x,social_twitch,social_discord,social_tiktok,social_instagram,youtube_channel_id,last_youtube_sync';
+const CREATOR_LIVE_SELECT = 'id,is_live,live_video_id,upcoming_video_id,upcoming_video_title,upcoming_video_thumbnail,upcoming_video_scheduled_at';
 
 function loadCreatorsFromCache() {
   try {
@@ -860,8 +863,13 @@ function loadCreatorsFromCache() {
     if (!Array.isArray(parsed.creators) || !parsed.creators.length) return false;
     creators = parsed.creators;
     updateLiveCountChip();
-    return true;
+    return parsed;
   } catch (e) { return false; }
+}
+
+function creatorsCacheIsFresh(parsed) {
+  const cachedAt = parsed && parsed.cachedAt;
+  return Number.isFinite(cachedAt) && (Date.now() - cachedAt) < CREATORS_CACHE_TTL_MS;
 }
 
 function saveCreatorsToCache() {
@@ -869,19 +877,8 @@ function saveCreatorsToCache() {
   catch (e) { /* storage full/unavailable — non-critical, just skip caching */ }
 }
 
-async function fetchCreatorsFromNetwork() {
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase query timed out')), 10000));
-  let data, error;
-  try {
-    const result = await Promise.race([sb.from('frfc_streamers').select('*').order('team').order('name'), timeout]);
-    data = result.data;
-    error = result.error;
-  } catch (e) {
-    console.error('loadCreators failed:', e);
-    return false;
-  }
-  if (error) { console.error('loadCreators error:', error); return false; }
-  creators = data.map(r => ({
+function mapCreatorRow(r) {
+  return {
     id: r.id,
     name: r.name,
     team: r.team,
@@ -924,21 +921,80 @@ async function fetchCreatorsFromNetwork() {
     socialInstagram: r.social_instagram || '',
     youtubeChannelId: r.youtube_channel_id || '',
     lastYoutubeSync: r.last_youtube_sync || null
-  }));
+  };
+}
+
+async function fetchCreatorDirectoryRows() {
+  try {
+    const res = await fetch('/data/creators-directory.json', { credentials: 'same-origin' });
+    if (res.ok) {
+      const body = await res.json();
+      const rows = Array.isArray(body) ? body : (body && body.creators);
+      if (Array.isArray(rows) && rows.length) return rows;
+    }
+  } catch (e) { /* fall through to the narrow table read */ }
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase query timed out')), 10000));
+  const result = await Promise.race([
+    sb.from('frfc_streamers').select(CREATOR_DIRECTORY_SELECT).order('team').order('name'),
+    timeout,
+  ]);
+  if (result.error) throw result.error;
+  return result.data || [];
+}
+
+async function refreshLiveCreatorFlags() {
+  try {
+    const { data, error } = await sb.from('frfc_streamers').select(CREATOR_LIVE_SELECT);
+    if (error || !Array.isArray(data)) return false;
+    const byId = new Map(data.map(row => [row.id, row]));
+    creators = creators.map(c => {
+      const live = byId.get(c.id);
+      if (!live) return c;
+      return Object.assign({}, c, {
+        isLive: !!live.is_live,
+        liveVideoId: live.live_video_id || '',
+        upcomingVideoId: live.upcoming_video_id || '',
+        upcomingVideoTitle: live.upcoming_video_title || '',
+        upcomingVideoThumbnail: live.upcoming_video_thumbnail || '',
+        upcomingVideoScheduledAt: live.upcoming_video_scheduled_at || null,
+      });
+    });
+    updateLiveCountChip();
+    saveCreatorsToCache();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function fetchCreatorsFromNetwork() {
+  let data;
+  try {
+    data = await fetchCreatorDirectoryRows();
+  } catch (e) {
+    console.error('loadCreators failed:', e);
+    return false;
+  }
+  if (!Array.isArray(data) || !data.length) { console.error('loadCreators error: empty directory'); return false; }
+  creators = data.map(mapCreatorRow);
+  await refreshLiveCreatorFlags();
   updateLiveCountChip();
   saveCreatorsToCache();
   return true;
 }
 
 async function loadCreators() {
-  const hadCache = loadCreatorsFromCache();
-  if (hadCache) {
-    // Fast path: caller can render immediately with `creators` already
-    // populated. Revalidate in the background; only re-render on success.
-    fetchCreatorsFromNetwork().then(ok => { if (ok) handleRoute(); });
+  const cached = loadCreatorsFromCache();
+  if (cached) {
+    // Live badges always refresh from the narrow live query. The directory
+    // itself is trusted for 20 minutes so a full reload does not re-download
+    // every creator row.
+    refreshLiveCreatorFlags().then(ok => { if (ok) handleRoute(); });
+    if (!creatorsCacheIsFresh(cached)) {
+      fetchCreatorsFromNetwork().then(ok => { if (ok) handleRoute(); });
+    }
     return;
   }
-  // No cache yet (first visit, or storage was cleared) — block as before.
   const ok = await fetchCreatorsFromNetwork();
   if (!ok) creators = [];
 }

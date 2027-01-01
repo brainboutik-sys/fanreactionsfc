@@ -18,6 +18,7 @@
 
 const peer = require('../../js/lib/peer-rank.js');
 const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
+const { loadCreatorDirectory, peerDirectoryRows } = require('./_shared/creator-directory.js');
 
 const fs = require('fs');
 const path = require('path');
@@ -268,8 +269,7 @@ async function fetchPeerRankForCreator(supabaseUrl, sbKey, creator, options) {
   const headers = { apikey: sbKey, Authorization: 'Bearer ' + sbKey, Accept: 'application/json' };
   const [model, everyone] = await Promise.all([
     fetchClubPeerRank(supabaseUrl, sbKey, creator, options),
-    fetchPaged(fetchImpl, supabaseUrl + '/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc', headers)
-      .catch(() => []),
+    loadCreatorDirectory({ supabaseUrl, sbKey, fetch: fetchImpl }).catch(() => []),
   ]);
   return peer.addSiteRanks(model, creator, everyone);
 }
@@ -297,11 +297,11 @@ async function fetchClubPeerRank(supabaseUrl, sbKey, creator, options) {
     } catch (e) { /* table reads below still answer the public block */ }
   }
   try {
-    const directory = await fetchPaged(
-      fetchImpl,
-      supabaseUrl + '/rest/v1/frfc_streamers?select=id,team,subscriber_count&order=id.asc',
-      headers
-    );
+    const directory = peerDirectoryRows(await loadCreatorDirectory({
+      supabaseUrl,
+      sbKey,
+      fetch: fetchImpl,
+    }));
     const slug = peer.canonicalClubSlug(creator && creator.team);
     const ids = [];
     if (slug) {

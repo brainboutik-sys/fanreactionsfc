@@ -29,5 +29,11 @@ build/
 # Build-time link-preview cards (netlify/generate-og-images.js)
 /img/og/
 
+# Build-time browser creator directory (no live fields)
+/data/
+
+# Build-time creator directory snapshot for creator-og / creator-stats
+/netlify/functions/_shared/creator-directory.json
+
 # Utility scripts (DB migrations, avatar fetchers)
 scripts/

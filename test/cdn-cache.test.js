@@ -37,11 +37,14 @@ test('club-og cached HTML does not bake live flags into Watch live CTAs', () => 
   assert.match(src, /const inMatchWindow = false/);
 });
 
-test('article-cover and sitemap opt into the durable CDN cache', () => {
+test('article-cover, promo-image, and sitemap opt into the durable CDN cache', () => {
   const cover = fs.readFileSync(path.join(root, 'netlify/functions/article-cover.js'), 'utf8');
+  const promo = fs.readFileSync(path.join(root, 'netlify/functions/promo-image.js'), 'utf8');
   const sitemap = fs.readFileSync(path.join(root, 'netlify/functions/sitemap.js'), 'utf8');
   const newsletter = fs.readFileSync(path.join(root, 'netlify/functions/newsletter-articles.js'), 'utf8');
   assert.match(cover, /Netlify-CDN-Cache-Control': 'public, durable, s-maxage=86400/);
+  assert.match(promo, /imageCacheHeaders/);
+  assert.equal(cache.IMAGE_CDN, 'public, durable, s-maxage=86400, stale-while-revalidate=86400');
   assert.match(sitemap, /Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600/);
   assert.match(newsletter, /Netlify-Vary': 'query=limit'/);
 });

@@ -306,6 +306,13 @@ schedule = "0 8 * * 1"
   to = "/.netlify/functions/article-cover"
   status = 200
 
+# First-party cached proxy for homepage promo banners stored in Supabase
+# Storage. Same idea as /article-covers: browsers load this origin.
+[[redirects]]
+  from = "/promo-images/*"
+  to = "/.netlify/functions/promo-image"
+  status = 200
+
 # Server-rendered news articles. /news (the hub) is handled above.
 [[redirects]]
   from = "/news/*"

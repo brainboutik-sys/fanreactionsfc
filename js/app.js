@@ -291,12 +291,20 @@ const NEWSLETTER_NOTICE_VERSION = 'marketing_notice_v1';
 // proxies the same file under this origin instead.
 function firstPartyCoverUrl(coverImageUrl) {
   const m = coverImageUrl && coverImageUrl.match(/\/article-covers\/([^/]+\/[^/?]+)/);
-  return m ? `https://fanreactionsfc.com/article-covers/${m[1]}` : null;
+  return m ? `/article-covers/${m[1]}` : null;
+}
+
+function newsCardCoverUrl(coverImageUrl) {
+  const first = firstPartyCoverUrl(coverImageUrl);
+  if (first) return first;
+  const raw = String(coverImageUrl || '');
+  if (/^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\//i.test(raw)) return raw.replace(/[?#].*$/, '');
+  return raw;
 }
 
 function articleShareImage(coverImageUrl) {
   const first = firstPartyCoverUrl(coverImageUrl);
-  if (first) return first;
+  if (first) return first.charAt(0) === '/' ? 'https://fanreactionsfc.com' + first : first;
   const raw = String(coverImageUrl || '');
   if (/^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\//i.test(raw)) return raw.replace(/[?#].*$/, '');
   return '';
@@ -4268,7 +4276,7 @@ function creatorLinksHTML(links) {
 function newsCardHTML(a) {
   return `
     <a href="/news/${escHtml(a.slug)}" class="news-card" onclick="event.preventDefault();navigate('/news/${escHtml(a.slug)}')">
-      ${a.cover_image_url ? `<div class="news-card-thumb-wrap"><img src="${escHtml(a.cover_image_url)}" alt="${escHtml(articleCoverAlt(a.related_team, a.title))}" class="news-card-thumb" loading="lazy"></div>` : ''}
+      ${newsCardCoverUrl(a.cover_image_url) ? `<div class="news-card-thumb-wrap"><img src="${escHtml(newsCardCoverUrl(a.cover_image_url))}" alt="${escHtml(articleCoverAlt(a.related_team, a.title))}" class="news-card-thumb" loading="lazy"></div>` : ''}
       <div class="news-card-body">
         ${a.tags && a.tags.length ? `<div class="news-card-tags">${a.tags.slice(0, 2).map(t => `<span class="news-card-tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
         <div class="news-card-title">${escHtml(a.title)}</div>
@@ -4287,7 +4295,7 @@ function newsCardHTML(a) {
 function newsCardCompactHTML(a) {
   return `
     <a href="/news/${escHtml(a.slug)}" class="news-card news-card-compact" onclick="event.preventDefault();navigate('/news/${escHtml(a.slug)}')">
-      ${a.cover_image_url ? `<div class="news-card-thumb-wrap"><img src="${escHtml(a.cover_image_url)}" alt="${escHtml(articleCoverAlt(a.related_team, a.title))}" class="news-card-thumb" loading="lazy"></div>` : ''}
+      ${newsCardCoverUrl(a.cover_image_url) ? `<div class="news-card-thumb-wrap"><img src="${escHtml(newsCardCoverUrl(a.cover_image_url))}" alt="${escHtml(articleCoverAlt(a.related_team, a.title))}" class="news-card-thumb" loading="lazy"></div>` : ''}
       <div class="news-card-body">
         <div class="news-card-title">${escHtml(a.title)}</div>
         ${a.summary ? `<div class="news-card-summary news-card-summary-clamp">${escHtml(a.summary)}</div>` : ''}

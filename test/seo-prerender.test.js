@@ -128,6 +128,7 @@ test('not-found returns HTTP 404 with unique H1 and no homepage canonical', asyn
   await withCwd(async () => {
     const res = await handler({ path: '/about' });
     assert.equal(res.statusCode, 404);
+    assert.equal(res.headers['X-Robots-Tag'], 'noindex, follow');
     assert.match(res.body, /<h1 class="es-title">Page not found<\/h1>/);
     assert.match(res.body, /noindex/);
     assert.doesNotMatch(res.body, /canonical" id="canonicalLink" href="https:\/\/fanreactionsfc.com\/"/);

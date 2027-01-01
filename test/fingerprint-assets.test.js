@@ -112,7 +112,7 @@ test('fingerprinted /admin HTML references the sync patch ahead of app.js', () =
     handler({ path: '/admin' }).then((res) => {
       const patch = res.body.indexOf('/js/lib/admin-sync-patch.js');
       const app = res.body.indexOf('/assets/js/app.');
-      if (res.statusCode !== 200 || patch < 0 || app < 0 || !(patch < app)) {
+      if (res.statusCode !== 401 || patch < 0 || app < 0 || !(patch < app)) {
         console.error(JSON.stringify({ status: res.statusCode, patch, app }));
         process.exit(1);
       }

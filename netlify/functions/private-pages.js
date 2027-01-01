@@ -1,9 +1,13 @@
 // /account and /admin are signed-in SPA screens. Auth lives in the
-// browser (Supabase), so the document has to load for a signed-in
-// visitor — a 401 would block the same shell the SPA needs. Crawlers
-// get noindex via X-Robots-Tag and meta robots, and the raw HTML is
-// not the homepage shell. renderAccount() / renderAdmin() replace #app
-// after the client session resolves.
+// browser (Supabase session in localStorage). A document GET never
+// carries that session, and this site does not set an auth cookie, so
+// the function cannot tell a signed-in visitor from an anonymous one.
+// Every GET therefore returns 401 with the same noindex SPA shell the
+// client already boots. Browsers still run the scripts: a signed-in
+// visitor's session is read from localStorage and renderAccount() /
+// renderAdmin() replace #app exactly as before. Anonymous visitors get
+// HTTP 401, and the shell opens the existing sign-in modal. No
+// WWW-Authenticate header, so browsers do not show a native login prompt.
 
 const fs = require('fs');
 const path = require('path');
@@ -113,7 +117,7 @@ exports.handler = async (event) => {
     </div>`;
 
   return {
-    statusCode: 200,
+    statusCode: 401,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

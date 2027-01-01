@@ -312,11 +312,23 @@ schedule = "0 8 * * 1"
 
 # Keep internal dev docs off the production domain (they still live in the
 # repo/GitHub, just shouldn't be served from fanreactionsfc.com).
-# force = true so the rule beats the real file that exists in publish dir.
+# Rewrite to not-found so the body is the real 404 page, not the homepage.
+# force = true so the rule beats the real files that exist in publish dir.
+# The function itself returns HTTP 404.
+[[redirects]]
+  from = "/docs"
+  to = "/.netlify/functions/not-found"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/docs/"
+  to = "/.netlify/functions/not-found"
+  status = 200
+  force = true
 [[redirects]]
   from = "/docs/*"
-  to = "/index.html"
-  status = 404
+  to = "/.netlify/functions/not-found"
+  status = 200
   force = true
 [[redirects]]
   from = "/README.md"
@@ -334,7 +346,8 @@ schedule = "0 8 * * 1"
 # (see not-found.js). Files in publish/ are served first by Netlify.
 #
 # /contact, /privacy, /cookies, and /terms are prerendered. /account and
-# /admin are a noindex shell (private-pages.js) so the SPA can still boot
+# /admin rewrite to private-pages.js, which returns HTTP 401 plus the
+# noindex SPA shell. Auth is client-side, so the shell still has to load
 # for a signed-in visitor. force = true so that document wins over
 # index.html. /contact used to rewrite to the homepage shell, which made
 # the sitemap URL a duplicate of /.
@@ -386,6 +399,18 @@ schedule = "0 8 * * 1"
 [[redirects]]
   from = "/admin/*"
   to = "/.netlify/functions/private-pages"
+  status = 200
+  force = true
+# /manage/:id is a real signed-in channel editor. Bare /manage and
+# /manage/ are not routes — they used to 200 the homepage.
+[[redirects]]
+  from = "/manage"
+  to = "/.netlify/functions/not-found"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/manage/"
+  to = "/.netlify/functions/not-found"
   status = 200
   force = true
 [[redirects]]

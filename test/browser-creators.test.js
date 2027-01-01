@@ -24,6 +24,6 @@ test('the browser snapshot omits live fields and the CDN caches the JSON', () =>
   assert.equal(Object.hasOwn(snap.creators[0], 'is_live'), false);
   assert.equal(Object.hasOwn(snap.creators[0], 'live_video_id'), false);
   assert.match(toml, /for = "\/data\/creators-directory\.json"/);
-  assert.match(toml, /s-maxage=1200/);
+  assert.match(toml, /for = "\/data\/creators-directory\.json"[\s\S]*s-maxage=3600/);
   fs.rmSync(path.join(root, 'data'), { recursive: true, force: true });
 });

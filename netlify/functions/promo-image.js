@@ -3,6 +3,8 @@
 // should load the first-party path so Storage egress stays off the
 // Free-plan budget. Same clean-header rule as article-cover.js.
 
+const { imageCacheHeaders } = require('./_shared/cdn-cache.js');
+
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 
 const CONTENT_TYPES = {
@@ -33,11 +35,9 @@ exports.handler = async (event) => {
 
   return {
     statusCode: 200,
-    headers: {
+    headers: Object.assign({
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=86400',
-      'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=86400, stale-while-revalidate=86400',
-    },
+    }, imageCacheHeaders()),
     body: buffer.toString('base64'),
     isBase64Encoded: true,
   };

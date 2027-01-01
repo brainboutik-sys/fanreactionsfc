@@ -46,7 +46,8 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=86400',
+      'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=86400, stale-while-revalidate=86400',
     },
     body: buffer.toString('base64'),
     isBase64Encoded: true,

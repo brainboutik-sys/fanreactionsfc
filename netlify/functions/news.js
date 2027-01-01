@@ -1435,8 +1435,9 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=300, s-maxage=300',
-      'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
+      'Netlify-Vary': 'query=',
     },
     body: applyPage(html, { title, description, url, bodyHtml, jsonLd }),
   };

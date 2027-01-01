@@ -136,7 +136,8 @@ const STATIC_URLS = [
 exports.handler = async () => {
   const headers = {
     'Content-Type': 'application/xml; charset=utf-8',
-    'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+    'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+    'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
   };
 
   const fallback = () => ({ statusCode: 200, headers, body: wrap(dedupeByLoc(STATIC_URLS)) });

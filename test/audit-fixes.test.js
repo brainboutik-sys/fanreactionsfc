@@ -300,7 +300,7 @@ test('/account and /admin are noindex shells that still boot the SPA', async () 
 });
 
 test('netlify.toml prerenders legal pages, noindexes private pages, and caches hashed assets only', () => {
-  assert.match(toml, /command = "node netlify\/generate-og-images\.js && node netlify\/fingerprint-assets\.js"/);
+  assert.match(toml, /command = "node netlify\/generate-og-images\.js && node netlify\/fingerprint-images\.js && node netlify\/fingerprint-assets\.js"/);
   assert.match(toml, /from = "\/contact"\s+to = "\/\.netlify\/functions\/contact"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/privacy"\s+to = "\/\.netlify\/functions\/privacy"\s+status = 200\s+force = true/);
   assert.match(toml, /from = "\/cookies"\s+to = "\/\.netlify\/functions\/cookies"\s+status = 200\s+force = true/);

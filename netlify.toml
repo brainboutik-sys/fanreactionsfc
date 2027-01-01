@@ -4,7 +4,9 @@
   # Skipped when CONTEXT=dev so local `netlify dev` does not dirty the tree.
   # generate-og-images.js writes per-club / rankings preview cards first;
   # a failed public data fetch still exits 0 and pages keep the default card.
-  command = "node netlify/generate-og-images.js && node netlify/fingerprint-assets.js"
+  # fingerprint-images.js then content-hashes crests, league logos, preview
+  # cards, the creator-battle icon, and promo webp into /assets/img/.
+  command = "node netlify/generate-og-images.js && node netlify/fingerprint-images.js && node netlify/fingerprint-assets.js"
   functions = "netlify/functions"
 
 # Bundle index.html with the creator-og / club-og functions so they can
@@ -527,6 +529,13 @@ schedule = "0 8 * * 1"
   for = "/img/logo-round.png"
   [headers.values]
     Cache-Control = "public, max-age=86400"
+# Already content-hashed in the filename. Page references move to
+# /assets/img/ after fingerprint-images.js; this keeps the published
+# promo URL itself immutable for caches that still request it.
+[[headers]]
+  for = "/img/promo/stream-builder-studio-c269163c9aa6.webp"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
   for = "/js/*"
   [headers.values]

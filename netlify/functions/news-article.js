@@ -1494,7 +1494,7 @@ exports.handler = async (event) => {
   const description = articleSeoMeta(article);
   const firstPartyCover = firstPartyCoverUrl(article.cover_image_url);
   const youtubeCover = firstPartyCover ? '' : youtubeThumbnailUrl(article.cover_image_url);
-  const image = firstPartyCover || youtubeCover || `${SITE_URL}/img/og-social-card.2df767b8cd4c.jpg`;
+  const image = firstPartyCover || youtubeCover || `${SITE_URL}/img/og-social-card.009231bf8bde.jpg`;
   const imageExt = (image.split('.').pop() || '').toLowerCase();
   const imageType = COVER_CONTENT_TYPES[imageExt] || 'image/png';
   const url = `${SITE_URL}/news/${article.slug}`;
@@ -1520,7 +1520,7 @@ exports.handler = async (event) => {
     publisher: {
       '@type': 'Organization',
       name: 'FanReactionsFC',
-      logo: { '@type': 'ImageObject', url: `${SITE_URL}/img/logo-wide.93482c78bb94.png` },
+      logo: { '@type': 'ImageObject', url: `${SITE_URL}/img/logo-wide.be03ad74c9ba.png` },
     },
   };
 

@@ -101,12 +101,12 @@ test('club hub meta uses a generated image and falls back without one', async ()
       assert.match(arsenal.body, /property="og:image:height" content="630"/);
       assert.match(arsenal.body, /name="twitter:card" content="summary_large_image"/);
       assert.match(arsenal.body, /property="og:image:alt" content="Top 85 Arsenal fan YouTubers, ranked on FanReactionsFC"/);
-      assert.match(arsenal.body, /<title>Best Arsenal Fan YouTubers \(2026\) – Ranked \| FanReactionsFC<\/title>/);
+      assert.match(arsenal.body, new RegExp('<title>Best Arsenal Fan YouTubers \\(' + new Date().getUTCFullYear() + '\\) – Ranked \\| FanReactionsFC<\\/title>'));
 
       const como = await handler({ path: '/clubs/como' });
       assert.equal(como.statusCode, 200);
-      assert.match(como.body, /property="og:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.2df767b8cd4c\.jpg"/);
-      assert.match(como.body, /name="twitter:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.2df767b8cd4c\.jpg"/);
+      assert.match(como.body, /property="og:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.009231bf8bde\.jpg"/);
+      assert.match(como.body, /name="twitter:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.009231bf8bde\.jpg"/);
       assert.doesNotMatch(como.body, /img\/og\/clubs\/como\.png/);
     });
   } finally {
@@ -144,7 +144,7 @@ test('rankings meta uses generated cards for the hub and a league page', async (
   try {
     await withCwd(async () => {
       const all = await handler({ path: '/rankings' });
-      assert.match(all.body, /<title>Best Football YouTubers \(2026\) – Ranked \| FanReactionsFC<\/title>/);
+      assert.match(all.body, new RegExp('<title>Best Football YouTubers \\(' + new Date().getUTCFullYear() + '\\) – Ranked \\| FanReactionsFC<\\/title>'));
       assert.match(all.body, /img\/og\/rankings\.png\?v=507/);
       const pl = await handler({
         path: '/rankings',

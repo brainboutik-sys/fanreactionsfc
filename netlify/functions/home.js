@@ -102,7 +102,7 @@ function ssrFooter(clubs) {
       <div class="container">
         <div class="footer-grid">
           <div>
-            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
+            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.be03ad74c9ba.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
             <div class="footer-desc">The definitive database of football YouTubers across Europe's top leagues.</div>
           </div>
           <div class="footer-col">
@@ -131,7 +131,7 @@ function siteGraph() {
       '@id': SITE_URL + '/#organization',
       name: 'FanReactionsFC',
       url: SITE_URL,
-      logo: SITE_URL + '/img/logo-wide.93482c78bb94.png',
+      logo: SITE_URL + '/img/logo-wide.be03ad74c9ba.png',
       sameAs: [
         'https://www.youtube.com/@fanreactionsfc',
         'https://x.com/fanreactionsfc',
@@ -201,7 +201,7 @@ exports.handler = async (event) => {
   const bodyHtml = `
     <section class="hero">
       <div class="container">
-        <picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="hero-logo"></picture>
+        <picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.be03ad74c9ba.png" alt="FanReactionsFC" class="hero-logo"></picture>
         <h1>Discover the best football<br> creators on <span class="accent">YouTube</span></h1>
         <p class="subtitle">${esc(subtitle)}</p>
         <p class="seo-more-links home-dir-links">

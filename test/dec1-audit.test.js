@@ -98,9 +98,9 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   const files = {
     webpHero: 'img/hero-bg.840e2cc54f14.webp',
     jpgHero: 'img/hero-bg.591229d52871.jpg',
-    jpgCard: 'img/og-social-card.2df767b8cd4c.jpg',
+    jpgCard: 'img/og-social-card.009231bf8bde.jpg',
     webpLogo: 'img/logo-wide.6b09d9e11706.webp',
-    pngLogo: 'img/logo-wide.93482c78bb94.png',
+    pngLogo: 'img/logo-wide.be03ad74c9ba.png',
   };
   for (const rel of Object.values(files)) {
     const abs = path.join(root, rel);
@@ -111,6 +111,13 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   assert.ok(fs.statSync(path.join(root, files.jpgCard)).size < ORIGINAL_BYTES['img/og-social-card.jpg']);
   assert.ok(fs.statSync(path.join(root, files.webpLogo)).size < ORIGINAL_BYTES['img/logo-wide.png']);
   assert.ok(fs.statSync(path.join(root, files.pngLogo)).size < ORIGINAL_BYTES['img/logo-wide.png']);
+  assert.ok(fs.statSync(path.join(root, files.jpgCard)).size < 100385);
+  assert.ok(fs.statSync(path.join(root, files.pngLogo)).size < 162239);
+  const jpeg = fs.readFileSync(path.join(root, files.jpgCard));
+  assert.equal(jpeg[0], 0xff);
+  assert.equal(jpeg[1], 0xd8);
+  assert.equal(fs.existsSync(path.join(root, 'img/og-social-card.2df767b8cd4c.jpg')), true);
+  assert.equal(fs.existsSync(path.join(root, 'img/logo-wide.93482c78bb94.png')), true);
   // Cached social URLs must stay 200. These are the optimized bytes, not redirects.
   assert.equal(fs.readFileSync(path.join(root, 'img/hero-bg.jpg')).equals(fs.readFileSync(path.join(root, files.jpgHero))), true);
   assert.equal(fs.readFileSync(path.join(root, 'img/og-social-card.jpg')).equals(fs.readFileSync(path.join(root, files.jpgCard))), true);
@@ -128,9 +135,9 @@ test('hashed img files are smaller, immutable, and the social card stays a jpeg'
   for (const exact of [
     '/img/hero-bg.840e2cc54f14.webp',
     '/img/hero-bg.591229d52871.jpg',
-    '/img/og-social-card.2df767b8cd4c.jpg',
+    '/img/og-social-card.009231bf8bde.jpg',
     '/img/logo-wide.6b09d9e11706.webp',
-    '/img/logo-wide.93482c78bb94.png',
+    '/img/logo-wide.be03ad74c9ba.png',
   ]) {
     const block = toml.slice(toml.indexOf(`for = "${exact}"`));
     assert.match(block, /Cache-Control = "public, max-age=31536000, immutable"/);

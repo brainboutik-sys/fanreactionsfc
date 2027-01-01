@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SITE_URL = 'https://fanreactionsfc.com';
-const DEFAULT_OG_IMAGE = SITE_URL + '/img/og-social-card.2df767b8cd4c.jpg';
+const DEFAULT_OG_IMAGE = SITE_URL + '/img/og-social-card.009231bf8bde.jpg';
 const DEFAULT_OG_TYPE = 'image/jpeg';
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;

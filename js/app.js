@@ -279,7 +279,7 @@ function updateNavActive(path) {
   });
 }
 
-const DEFAULT_OG_IMAGE = 'https://fanreactionsfc.com/img/og-social-card.2df767b8cd4c.jpg';
+const DEFAULT_OG_IMAGE = 'https://fanreactionsfc.com/img/og-social-card.009231bf8bde.jpg';
 
 // Bump this whenever the newsletter opt-in copy changes materially — stored
 // with every consent_log row so we can always tell what a subscriber agreed to.
@@ -1353,7 +1353,7 @@ function renderHome() {
         <source src="/img/videos/header-video.mp4" type="video/mp4">
       </video>`}
       <div class="container">
-        <picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="hero-logo"></picture>
+        <picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.be03ad74c9ba.png" alt="FanReactionsFC" class="hero-logo"></picture>
         <h1>Discover the best football<br> creators on <span class="accent">YouTube</span></h1>
         <p class="subtitle">The definitive database of football YouTubers. Ranked daily.</p>
         <div class="search-wrap">
@@ -6563,7 +6563,7 @@ function renderFooter() {
         ${newsletterSignupHTML('site_footer')}
         <div class="footer-grid">
           <div>
-            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
+            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.be03ad74c9ba.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
             <div class="footer-desc">The definitive database of football YouTubers across Europe's top leagues. Editorially curated by @fanreactionsfc.</div>
           </div>
           <div class="footer-col">

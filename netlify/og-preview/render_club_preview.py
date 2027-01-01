@@ -21,7 +21,7 @@ FONT_DIR = os.path.join(HERE, "fonts")
 ANTON = os.path.join(FONT_DIR, "Anton-Regular.ttf")
 INTER_BOLD = os.path.join(FONT_DIR, "Inter-Bold.ttf")
 INTER_SEMIBOLD = os.path.join(FONT_DIR, "Inter-SemiBold.ttf")
-WORDMARK = os.path.join(ROOT, "img", "logo-wide.93482c78bb94.png")
+WORDMARK = os.path.join(ROOT, "img", "logo-wide.be03ad74c9ba.png")
 
 WHITE = "#FFFFFF"
 FRFC_NAVY = "#061A5D"

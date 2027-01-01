@@ -105,8 +105,8 @@ test('club hub meta uses a generated image and falls back without one', async ()
 
       const como = await handler({ path: '/clubs/como' });
       assert.equal(como.statusCode, 200);
-      assert.match(como.body, /property="og:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.2df767b8cd4c\.jpg"/);
-      assert.match(como.body, /name="twitter:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.2df767b8cd4c\.jpg"/);
+      assert.match(como.body, /property="og:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.009231bf8bde\.jpg"/);
+      assert.match(como.body, /name="twitter:image" content="https:\/\/fanreactionsfc\.com\/img\/og-social-card\.009231bf8bde\.jpg"/);
       assert.doesNotMatch(como.body, /img\/og\/clubs\/como\.png/);
     });
   } finally {

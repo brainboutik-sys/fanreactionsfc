@@ -23,7 +23,7 @@ const path = require('path');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
-const DEFAULT_OG_IMAGE = SITE_URL + '/img/og-social-card.2df767b8cd4c.jpg';
+const DEFAULT_OG_IMAGE = SITE_URL + '/img/og-social-card.009231bf8bde.jpg';
 
 const CLUB_SLUG_OVERRIDES = {
   'Man United': 'manchester-united',
@@ -196,7 +196,7 @@ function ssrFooter() {
       <div class="container">
         <div class="footer-grid">
           <div>
-            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.93482c78bb94.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
+            <div class="footer-brand"><picture><source srcset="/img/logo-wide.6b09d9e11706.webp" type="image/webp"><img src="/img/logo-wide.be03ad74c9ba.png" alt="FanReactionsFC" class="footer-logo"></picture></div>
             <div class="footer-desc">The definitive database of football YouTubers across Europe's top leagues.</div>
           </div>
           <div class="footer-col">

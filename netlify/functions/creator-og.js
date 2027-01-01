@@ -13,9 +13,11 @@ const {
   creatorVideoId,
 } = require('../../js/lib/creator-seo.js');
 const { fetchAllRows } = require('./_shared/supabase-page.js');
+const { loadCreatorDirectory, peerDirectoryRows } = require('./_shared/creator-directory.js');
 const peer = require('../../js/lib/peer-rank.js');
 const page = require('../../js/lib/creator-page.js');
 const { applyOgImage, DEFAULT_OG_IMAGE, DEFAULT_OG_TYPE } = require('../../js/lib/og-preview.js');
+const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -122,15 +124,9 @@ function eventPathname(event) {
 function htmlResponse(statusCode, body) {
   return {
     statusCode,
-    headers: {
+    headers: Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': statusCode === 200
-        ? 'public, max-age=300, s-maxage=300'
-        : 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': statusCode === 200
-        ? 'public, s-maxage=300'
-        : 'public, s-maxage=60, must-revalidate',
-    },
+    }, htmlCacheHeaders(statusCode)),
     body,
   };
 }
@@ -277,11 +273,9 @@ async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
         });
         let model = null;
         if (rpc && rpc.ok) model = peer.normalizeRpcPeerRank(await rpc.json());
+        const directoryRows = await loadCreatorDirectory({ supabaseUrl, sbKey });
         if (!model) {
-          const directory = await readRows(
-            `${supabaseUrl}/rest/v1/frfc_streamers?select=id,team,subscriber_count&order=id.asc`,
-            headers
-          );
+          const directory = { ok: directoryRows.length > 0, rows: peerDirectoryRows(directoryRows) };
           const slug = peer.canonicalClubSlug(creator.team);
           const ids = [];
           if (slug && directory.ok) {
@@ -305,11 +299,7 @@ async function loadCreatorExtras(supabaseUrl, sbKey, creator) {
             now: now,
           });
         }
-        const everyone = await readAllRows(
-          `${supabaseUrl}/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc`,
-          headers
-        );
-        model = peer.addSiteRanks(model, creator, everyone.ok ? everyone.rows : []);
+        model = peer.addSiteRanks(model, creator, directoryRows);
         extras.peerHtml = peer.peerRankSectionHtml(model, esc);
       } catch (e) {
         extras.peerHtml = peer.peerRankSectionHtml({ unavailable: true }, esc);

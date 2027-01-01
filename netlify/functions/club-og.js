@@ -9,8 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 const { hubYoutubeCta, liveMatchWindowEnabled } = require('../../js/lib/live-match-window.js');
-const { clubInMatchWindow } = require('../../js/lib/club-live-banner.js');
 const { applyOgImage, clubOgImage } = require('../../js/lib/og-preview.js');
+const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -1316,18 +1316,35 @@ function isCurrentlyVerified(row, now) {
   return Number.isFinite(ts) && ts > clock;
 }
 
-async function fetchAllStreamers(supabaseUrl, sbKey) {
+const CLUB_STREAMER_COLUMNS = {
+  extended: 'id,name,slug,team,league,subscriber_count,last_youtube_sync,updated_at,channel_url,live_url,avatar_url,description,is_verified,verified_until,content_types,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,upload_frequency,channel_country,is_live,live_video_id,upcoming_video_id,upcoming_video_scheduled_at',
+  withTier: 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description,is_verified,verified_until',
+  legacy: 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description',
+};
+
+// Slim directory: team names only. Used for alias resolution, footer clubs,
+// and related-club counts. Never downloads the wide creator rows.
+async function fetchTeamDirectory(supabaseUrl, sbKey) {
+  const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/frfc_streamers?select=team&limit=1000`,
+    { headers }
+  );
+  if (!res.ok) return [];
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function fetchClubStreamers(supabaseUrl, sbKey, team) {
   const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
   const order = '&order=subscriber_count.desc.nullslast&limit=1000';
+  const filter = `&team=eq.${encodeURIComponent(team)}`;
   const base = `${supabaseUrl}/rest/v1/frfc_streamers?select=`;
-  const extended = 'id,name,slug,team,league,subscriber_count,last_youtube_sync,updated_at,channel_url,live_url,avatar_url,description,is_verified,verified_until,content_types,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,upload_frequency,channel_country,is_live,live_video_id,upcoming_video_id,upcoming_video_scheduled_at';
-  const withTier = 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description,is_verified,verified_until';
-  const legacy = 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description';
   // Prefer the columns the hub template renders (format, latest video,
   // country). Fall back if this database is older so the page still renders.
-  let res = await fetch(base + extended + order, { headers });
-  if (!res.ok) res = await fetch(base + withTier + order, { headers });
-  if (!res.ok) res = await fetch(base + legacy + order, { headers });
+  let res = await fetch(base + CLUB_STREAMER_COLUMNS.extended + filter + order, { headers });
+  if (!res.ok) res = await fetch(base + CLUB_STREAMER_COLUMNS.withTier + filter + order, { headers });
+  if (!res.ok) res = await fetch(base + CLUB_STREAMER_COLUMNS.legacy + filter + order, { headers });
   if (!res.ok) return [];
   const rows = await res.json();
   return Array.isArray(rows) ? rows : [];
@@ -1345,13 +1362,7 @@ function htmlResponse(statusCode, body, extraHeaders) {
     statusCode,
     headers: Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': statusCode === 200
-        ? 'public, max-age=300, s-maxage=300'
-        : 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': statusCode === 200
-        ? 'public, s-maxage=300'
-        : 'public, s-maxage=60, must-revalidate',
-    }, extraHeaders || {}),
+    }, htmlCacheHeaders(statusCode), extraHeaders || {}),
     body,
   };
 }
@@ -1724,27 +1735,6 @@ function faqAnswerHtml(faq) {
   return esc(faq.a);
 }
 
-async function fetchClubWindowFixtures(supabaseUrl, sbKey, club) {
-  try {
-    const now = Date.now();
-    const from = new Date(now - 130 * 60 * 1000).toISOString();
-    const to = new Date(now + 45 * 60 * 1000).toISOString();
-    const safe = String(club || '').replace(/["(),]/g, '');
-    if (!safe) return [];
-    const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}`, Accept: 'application/json' };
-    const filter = `(home_team.eq."${safe}",away_team.eq."${safe}")`;
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/frfc_fixtures?select=home_team,away_team,kickoff_at,competition_code,status&or=${encodeURIComponent(filter)}&kickoff_at=gte.${encodeURIComponent(from)}&kickoff_at=lte.${encodeURIComponent(to)}&limit=8`,
-      { headers }
-    );
-    if (!res.ok) return [];
-    const rows = await res.json();
-    return Array.isArray(rows) ? rows : [];
-  } catch (e) {
-    return [];
-  }
-}
-
 async function fetchClubNews(supabaseUrl, sbKey, club) {
   try {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
@@ -1789,18 +1779,21 @@ exports.handler = async (event) => {
   let directory = [];
   if (sbKey) {
     try {
-      const rows = await fetchAllStreamers(supabaseUrl, sbKey);
-      directory = rows;
-      extraTeams = [...new Set(rows.map(r => r.team).filter(Boolean))];
-      // resolve first, then filter — team name must be the display name
-      const maybe = resolveClub(rawSeg, extraTeams);
-      if (maybe) creators = rows.filter(r => r.team === maybe);
+      directory = await fetchTeamDirectory(supabaseUrl, sbKey);
+      extraTeams = [...new Set(directory.map(r => r.team).filter(Boolean))];
     } catch { /* resolve against the static list below */ }
   }
 
   const club = resolveClub(rawSeg, extraTeams);
   if (!club) {
     return htmlResponse(404, notFoundHtml(html, reqPath));
+  }
+
+  if (sbKey) {
+    try {
+      const rows = await fetchClubStreamers(supabaseUrl, sbKey, club);
+      creators = rows.filter(r => r.team === club);
+    } catch { /* empty hub still renders */ }
   }
 
   const canonicalPath = clubPath(club, isVideos ? '/videos' : '');
@@ -1816,6 +1809,12 @@ exports.handler = async (event) => {
   // verified creators to the front of `creators` — ItemList JSON-LD is
   // built from this same order.
   creators.sort((a, b) => (b.subscriber_count || 0) - (a.subscriber_count || 0));
+  // Cached HTML must not freeze live CTAs. The browser paints LIVE badges
+  // from a fresh client query after hydration.
+  creators = creators.map((row) => Object.assign({}, row, {
+    is_live: false,
+    live_video_id: '',
+  }));
   // Paid slot only when FEATURED_SLOT_ENABLED (or the env override) is on.
   // Off: no fetch and no slot markup. A row never reorders `creators`.
   const featuredOn = featuredSlotEnabled(process.env);
@@ -1872,11 +1871,9 @@ exports.handler = async (event) => {
   // /clubs/multi-club keeps its existing directory copy. It is not a club hub.
   const isMultiClub = club === 'Multi-Club / Other';
   const windowEnabled = liveMatchWindowEnabled(process.env);
-  let clubFixtures = [];
-  if (sbKey && windowEnabled && !isMultiClub) {
-    clubFixtures = await fetchClubWindowFixtures(supabaseUrl, sbKey, club);
-  }
-  const inMatchWindow = windowEnabled && !isMultiClub && clubInMatchWindow(clubFixtures, club, new Date());
+  // Match-window "Watch live" is time-sensitive. Keep it off cached HTML;
+  // the club page banner and LIVE badges are filled in the browser.
+  const inMatchWindow = false;
   const sponsorLiveCta = sponsoredCreator
     ? hubYoutubeCta(sponsoredCreator, { inMatchWindow: inMatchWindow, enabled: windowEnabled })
     : null;
@@ -2172,3 +2169,6 @@ exports.FEATURED_SLOT_ENABLED = FEATURED_SLOT_ENABLED;
 exports.FEATURED_SLOT_PRICE = FEATURED_SLOT_PRICE;
 exports.FEATURED_SLOT_PAYMENT_LINK = FEATURED_SLOT_PAYMENT_LINK;
 exports.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER = FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;
+exports.fetchTeamDirectory = fetchTeamDirectory;
+exports.fetchClubStreamers = fetchClubStreamers;
+exports.CLUB_STREAMER_COLUMNS = CLUB_STREAMER_COLUMNS;

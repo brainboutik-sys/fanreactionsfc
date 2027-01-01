@@ -1476,12 +1476,7 @@ exports.handler = async (event) => {
   try {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
     const base = `${supabaseUrl}/rest/v1/frfc_articles?slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`;
-    // creator_links is optional — the column may not exist yet. Try it
-    // first, then fall back so a missing column cannot 500 the article.
-    let res = await fetch(base + '&select=title,dek,summary,body,cover_image_url,tags,related_team,published_at,updated_at,slug,creator_links', { headers });
-    if (!res.ok) {
-      res = await fetch(base + '&select=title,dek,summary,body,cover_image_url,tags,related_team,published_at,updated_at,slug', { headers });
-    }
+    const res = await fetch(base + '&select=title,dek,summary,body,cover_image_url,tags,related_team,published_at,updated_at,slug', { headers });
     if (res.ok) {
       const rows = await res.json();
       article = rows[0] || null;
@@ -1575,8 +1570,9 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=300, s-maxage=300',
-      'Netlify-CDN-Cache-Control': 'public, s-maxage=300',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
+      'Netlify-Vary': 'query=',
     },
     body: out,
   };

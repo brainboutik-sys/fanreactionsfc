@@ -76,6 +76,7 @@ exports.handler = async (event) => {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'public, max-age=0, must-revalidate',
         'Netlify-CDN-Cache-Control': 'public, s-maxage=60, must-revalidate',
+        'X-Robots-Tag': 'noindex, follow',
       },
       body: `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><meta property="og:site_name" content="FanReactionsFC"><meta name="twitter:title" content="${esc(title)}"><meta name="robots" content="noindex, follow"></head><body>${bodyHtml}</body></html>`,
     };
@@ -98,6 +99,7 @@ exports.handler = async (event) => {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=0, must-revalidate',
       'Netlify-CDN-Cache-Control': 'public, s-maxage=60, must-revalidate',
+      'X-Robots-Tag': 'noindex, follow',
     },
     body: out,
   };

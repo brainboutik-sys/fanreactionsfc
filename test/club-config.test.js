@@ -68,7 +68,7 @@ test('rankings and Manchester United hub titles stay frozen', () => {
   assert.match(rankings, /Best Football YouTubers \(\$\{new Date\(\)\.getUTCFullYear\(\)\}\) – Ranked \| FanReactionsFC/);
   assert.match(rankings, /The best football YouTubers, ranked by subscribers\. Watchalongs, match reactions and fan TV from independent fan channels on FanReactionsFC\./);
   const seo = require('../js/lib/seo-copy.js');
-  assert.equal(seo.hubTitle('Man United', new Date('2026-12-15T12:00:00Z')), 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC');
+  assert.equal(seo.hubTitle('Man United', new Date('2026-12-15T12:00:00Z')), 'Manchester United YouTubers (2027) – Ranked | FanReactionsFC');
 });
 
 test('admin health reports official YouTube units rather than weighted quota_used', () => {

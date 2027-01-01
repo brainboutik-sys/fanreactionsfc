@@ -9,8 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 const { hubYoutubeCta, liveMatchWindowEnabled } = require('../../js/lib/live-match-window.js');
-const { clubInMatchWindow } = require('../../js/lib/club-live-banner.js');
 const { applyOgImage, clubOgImage } = require('../../js/lib/og-preview.js');
+const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -1345,13 +1345,7 @@ function htmlResponse(statusCode, body, extraHeaders) {
     statusCode,
     headers: Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': statusCode === 200
-        ? 'public, max-age=300, s-maxage=300'
-        : 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': statusCode === 200
-        ? 'public, s-maxage=300'
-        : 'public, s-maxage=60, must-revalidate',
-    }, extraHeaders || {}),
+    }, htmlCacheHeaders(statusCode), extraHeaders || {}),
     body,
   };
 }
@@ -1724,27 +1718,6 @@ function faqAnswerHtml(faq) {
   return esc(faq.a);
 }
 
-async function fetchClubWindowFixtures(supabaseUrl, sbKey, club) {
-  try {
-    const now = Date.now();
-    const from = new Date(now - 130 * 60 * 1000).toISOString();
-    const to = new Date(now + 45 * 60 * 1000).toISOString();
-    const safe = String(club || '').replace(/["(),]/g, '');
-    if (!safe) return [];
-    const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}`, Accept: 'application/json' };
-    const filter = `(home_team.eq."${safe}",away_team.eq."${safe}")`;
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/frfc_fixtures?select=home_team,away_team,kickoff_at,competition_code,status&or=${encodeURIComponent(filter)}&kickoff_at=gte.${encodeURIComponent(from)}&kickoff_at=lte.${encodeURIComponent(to)}&limit=8`,
-      { headers }
-    );
-    if (!res.ok) return [];
-    const rows = await res.json();
-    return Array.isArray(rows) ? rows : [];
-  } catch (e) {
-    return [];
-  }
-}
-
 async function fetchClubNews(supabaseUrl, sbKey, club) {
   try {
     const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
@@ -1816,6 +1789,12 @@ exports.handler = async (event) => {
   // verified creators to the front of `creators` — ItemList JSON-LD is
   // built from this same order.
   creators.sort((a, b) => (b.subscriber_count || 0) - (a.subscriber_count || 0));
+  // Cached HTML must not freeze live CTAs. The browser paints LIVE badges
+  // from a fresh client query after hydration.
+  creators = creators.map((row) => Object.assign({}, row, {
+    is_live: false,
+    live_video_id: '',
+  }));
   // Paid slot only when FEATURED_SLOT_ENABLED (or the env override) is on.
   // Off: no fetch and no slot markup. A row never reorders `creators`.
   const featuredOn = featuredSlotEnabled(process.env);
@@ -1872,11 +1851,9 @@ exports.handler = async (event) => {
   // /clubs/multi-club keeps its existing directory copy. It is not a club hub.
   const isMultiClub = club === 'Multi-Club / Other';
   const windowEnabled = liveMatchWindowEnabled(process.env);
-  let clubFixtures = [];
-  if (sbKey && windowEnabled && !isMultiClub) {
-    clubFixtures = await fetchClubWindowFixtures(supabaseUrl, sbKey, club);
-  }
-  const inMatchWindow = windowEnabled && !isMultiClub && clubInMatchWindow(clubFixtures, club, new Date());
+  // Match-window "Watch live" is time-sensitive. Keep it off cached HTML;
+  // the club page banner and LIVE badges are filled in the browser.
+  const inMatchWindow = false;
   const sponsorLiveCta = sponsoredCreator
     ? hubYoutubeCta(sponsoredCreator, { inMatchWindow: inMatchWindow, enabled: windowEnabled })
     : null;

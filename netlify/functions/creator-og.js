@@ -15,6 +15,7 @@ const {
 const { fetchAllRows } = require('./_shared/supabase-page.js');
 const peer = require('../../js/lib/peer-rank.js');
 const page = require('../../js/lib/creator-page.js');
+const { htmlCacheHeaders } = require('./_shared/cdn-cache.js');
 
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SITE_URL = 'https://fanreactionsfc.com';
@@ -121,15 +122,9 @@ function eventPathname(event) {
 function htmlResponse(statusCode, body) {
   return {
     statusCode,
-    headers: {
+    headers: Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': statusCode === 200
-        ? 'public, max-age=300, s-maxage=300'
-        : 'public, max-age=0, must-revalidate',
-      'Netlify-CDN-Cache-Control': statusCode === 200
-        ? 'public, s-maxage=300'
-        : 'public, s-maxage=60, must-revalidate',
-    },
+    }, htmlCacheHeaders(statusCode)),
     body,
   };
 }

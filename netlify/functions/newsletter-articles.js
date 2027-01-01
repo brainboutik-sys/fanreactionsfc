@@ -61,7 +61,9 @@ exports.handler = async (event) => {
     statusCode: 200,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': 'public, max-age=300, s-maxage=300',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
+      'Netlify-Vary': 'query=limit',
     },
     body: JSON.stringify(body),
   };

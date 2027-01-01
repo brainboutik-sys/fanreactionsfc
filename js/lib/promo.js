@@ -28,6 +28,12 @@ function promoEsc(s) {
 }
 
 // null shows the placeholder that invites advertisers.
+function firstPartyPromoUrl(url) {
+  const raw = String(url || '');
+  const m = raw.match(/\/storage\/v1\/object\/public\/promos\/([a-zA-Z0-9._-]+)/);
+  return m ? '/promo-images/' + m[1] : raw;
+}
+
 function promoSlotHTML(promo) {
   if (!promo) {
     return '<a href="/contact" class="promo-frame promo-placeholder" onclick="event.preventDefault();navigate(\'/contact\')">' +
@@ -36,8 +42,8 @@ function promoSlotHTML(promo) {
   const href = promoSafeHref(promo.link_url);
   const external = /^https?:/i.test(href);
   const picture = '<picture>' +
-    (promo.mobile_image_url ? '<source media="(max-width:600px)" srcset="' + promoEsc(promo.mobile_image_url) + '">' : '') +
-    '<img src="' + promoEsc(promo.image_url) + '" alt="' + promoEsc(promo.alt_text) + '"></picture>';
+    (promo.mobile_image_url ? '<source media="(max-width:600px)" srcset="' + promoEsc(firstPartyPromoUrl(promo.mobile_image_url)) + '">' : '') +
+    '<img src="' + promoEsc(firstPartyPromoUrl(promo.image_url)) + '" alt="' + promoEsc(promo.alt_text) + '"></picture>';
   const cls = 'promo-frame' + (promo.mobile_image_url ? ' promo-has-mobile' : '');
   const bannerId = typeof promo.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(promo.id)
     ? promo.id
@@ -50,5 +56,5 @@ function promoSlotHTML(promo) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { promoStatus, pickPromo, promoSafeHref, promoSlotHTML };
+  module.exports = { promoStatus, pickPromo, promoSafeHref, promoSlotHTML, firstPartyPromoUrl };
 }

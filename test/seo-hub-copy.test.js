@@ -48,7 +48,7 @@ test('club hubs share the Arsenal ranked title; longer names keep Ranked inside 
   assert.equal(titles.Tottenham.length, 59);
   assert.equal(titles['Real Madrid'].length, 59);
   const unitedTitle = seo.hubTitle('Man United', now);
-  assert.equal(unitedTitle, 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC');
+  assert.equal(unitedTitle, 'Manchester United YouTubers (2027) – Ranked | FanReactionsFC');
   assert.equal(unitedTitle.length, 60);
   const united = seo.hubMeta('Man United', 48, 'UnitedStand', now);
   assert.equal(united, 'The 48 best Manchester United (Man United) fan YouTubers ranked: watchalongs, reactions and fan TV. #1 is UnitedStand. Updated December 2026.');

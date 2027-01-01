@@ -46,7 +46,7 @@ const HUB_COPY = {
 // "Manchester United" beside "Man United" for that club only.
 const HUB_PAGE_OVERRIDES = {
   'Man United': {
-    title: 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC',
+    title: 'Manchester United YouTubers (2027) – Ranked | FanReactionsFC',
   },
 };
 

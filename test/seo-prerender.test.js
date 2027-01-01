@@ -21,7 +21,7 @@ test('manchester-united prerender uses the ranked hub title; Arsenal keeps the f
   const now = new Date();
   const title = seo.hubTitle('Man United', now);
   const meta = seo.hubMeta('Man United', 0, null, now);
-  assert.equal(title, 'Manchester United YouTubers (2026) – Ranked | FanReactionsFC');
+  assert.equal(title, 'Manchester United YouTubers (2027) – Ranked | FanReactionsFC');
   assert.equal(title.length, 60);
   assert.match(meta, /Manchester United/);
   assert.match(meta, /Man United/);

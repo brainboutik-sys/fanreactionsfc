@@ -1316,18 +1316,35 @@ function isCurrentlyVerified(row, now) {
   return Number.isFinite(ts) && ts > clock;
 }
 
-async function fetchAllStreamers(supabaseUrl, sbKey) {
+const CLUB_STREAMER_COLUMNS = {
+  extended: 'id,name,slug,team,league,subscriber_count,last_youtube_sync,updated_at,channel_url,live_url,avatar_url,description,is_verified,verified_until,content_types,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,upload_frequency,channel_country,is_live,live_video_id,upcoming_video_id,upcoming_video_scheduled_at',
+  withTier: 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description,is_verified,verified_until',
+  legacy: 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description',
+};
+
+// Slim directory: team names only. Used for alias resolution, footer clubs,
+// and related-club counts. Never downloads the wide creator rows.
+async function fetchTeamDirectory(supabaseUrl, sbKey) {
+  const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/frfc_streamers?select=team&limit=1000`,
+    { headers }
+  );
+  if (!res.ok) return [];
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function fetchClubStreamers(supabaseUrl, sbKey, team) {
   const headers = { apikey: sbKey, Authorization: `Bearer ${sbKey}` };
   const order = '&order=subscriber_count.desc.nullslast&limit=1000';
+  const filter = `&team=eq.${encodeURIComponent(team)}`;
   const base = `${supabaseUrl}/rest/v1/frfc_streamers?select=`;
-  const extended = 'id,name,slug,team,league,subscriber_count,last_youtube_sync,updated_at,channel_url,live_url,avatar_url,description,is_verified,verified_until,content_types,latest_video_id,latest_video_title,latest_video_date,latest_video_thumbnail,upload_frequency,channel_country,is_live,live_video_id,upcoming_video_id,upcoming_video_scheduled_at';
-  const withTier = 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description,is_verified,verified_until';
-  const legacy = 'id,name,slug,team,subscriber_count,last_youtube_sync,updated_at,channel_url,avatar_url,description';
   // Prefer the columns the hub template renders (format, latest video,
   // country). Fall back if this database is older so the page still renders.
-  let res = await fetch(base + extended + order, { headers });
-  if (!res.ok) res = await fetch(base + withTier + order, { headers });
-  if (!res.ok) res = await fetch(base + legacy + order, { headers });
+  let res = await fetch(base + CLUB_STREAMER_COLUMNS.extended + filter + order, { headers });
+  if (!res.ok) res = await fetch(base + CLUB_STREAMER_COLUMNS.withTier + filter + order, { headers });
+  if (!res.ok) res = await fetch(base + CLUB_STREAMER_COLUMNS.legacy + filter + order, { headers });
   if (!res.ok) return [];
   const rows = await res.json();
   return Array.isArray(rows) ? rows : [];
@@ -1789,18 +1806,21 @@ exports.handler = async (event) => {
   let directory = [];
   if (sbKey) {
     try {
-      const rows = await fetchAllStreamers(supabaseUrl, sbKey);
-      directory = rows;
-      extraTeams = [...new Set(rows.map(r => r.team).filter(Boolean))];
-      // resolve first, then filter — team name must be the display name
-      const maybe = resolveClub(rawSeg, extraTeams);
-      if (maybe) creators = rows.filter(r => r.team === maybe);
+      directory = await fetchTeamDirectory(supabaseUrl, sbKey);
+      extraTeams = [...new Set(directory.map(r => r.team).filter(Boolean))];
     } catch { /* resolve against the static list below */ }
   }
 
   const club = resolveClub(rawSeg, extraTeams);
   if (!club) {
     return htmlResponse(404, notFoundHtml(html, reqPath));
+  }
+
+  if (sbKey) {
+    try {
+      const rows = await fetchClubStreamers(supabaseUrl, sbKey, club);
+      creators = rows.filter(r => r.team === club);
+    } catch { /* empty hub still renders */ }
   }
 
   const canonicalPath = clubPath(club, isVideos ? '/videos' : '');
@@ -2172,3 +2192,6 @@ exports.FEATURED_SLOT_ENABLED = FEATURED_SLOT_ENABLED;
 exports.FEATURED_SLOT_PRICE = FEATURED_SLOT_PRICE;
 exports.FEATURED_SLOT_PAYMENT_LINK = FEATURED_SLOT_PAYMENT_LINK;
 exports.FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER = FEATURED_SLOT_PAYMENT_LINK_PLACEHOLDER;
+exports.fetchTeamDirectory = fetchTeamDirectory;
+exports.fetchClubStreamers = fetchClubStreamers;
+exports.CLUB_STREAMER_COLUMNS = CLUB_STREAMER_COLUMNS;

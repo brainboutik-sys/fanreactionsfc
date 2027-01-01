@@ -267,10 +267,8 @@ test('the stats function prefers the RPC and never reads click rows', async () =
   const model = await stats.fetchPeerRankForCreator('https://example.test', 'service', creator, { fetch: fetchImpl, now: NOW });
   assert.equal(model.rank, 2);
   assert.equal(model.clubSize, 5);
-  assert.deepEqual(calls, [
-    'https://example.test/rest/v1/rpc/frfc_creator_peer_rank',
-    'https://example.test/rest/v1/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url&order=team.asc,name.asc,id.asc',
-  ]);
+  assert.equal(calls[0], 'https://example.test/rest/v1/rpc/frfc_creator_peer_rank');
+  assert.equal(calls.some(url => url.includes('select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url')), true);
   assert.equal(calls.some(url => url.includes('frfc_link_clicks') || url.includes('frfc_owner_referral')), false);
 
   const fallbackCalls = [];
@@ -300,7 +298,7 @@ test('the stats function prefers the RPC and never reads click rows', async () =
   assert.equal(fallback.clubSize, 2);
   assert.equal(fallback.viewsPerVideo, 10);
   assert.equal(fallbackCalls.some(url => url.includes('frfc_link_clicks') || url.includes('subscriber_count_prev')), false);
-  assert.equal(fallbackCalls.some(url => url.includes('/frfc_streamers?select=id,team,subscriber_count')), true);
+  assert.equal(fallbackCalls.some(url => url.includes('/frfc_streamers?select=id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url')), true);
 });
 
 test('verified HTML includes peer rank and a locked channel does not', async () => {

@@ -23,7 +23,9 @@ const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'img', 'og');
 const MANIFEST_PATH = path.join(OUT_DIR, 'manifest.json');
 const BROWSER_SNAPSHOT_PATH = path.join(ROOT, 'data', 'creators-directory.json');
+const DIRECTORY_SNAPSHOT_PATH = path.join(__dirname, 'functions', '_shared', 'creator-directory.json');
 const BROWSER_DIRECTORY_SELECT = 'id,name,slug,team,league,channel_url,live_url,avatar_url,description,verified,is_verified,verified_until,content_types,subscriber_count,featured,total_view_count,video_count,channel_created_at,latest_video_id,latest_video_title,latest_video_date,latest_video_views,latest_video_thumbnail,upload_frequency,channel_country,subscriber_count_prev,claimed_by,avatar_custom,featured_video_id,social_x,social_twitch,social_discord,social_tiktok,social_instagram,youtube_channel_id,last_youtube_sync';
+const RANK_FALLBACK_SELECT = 'id,name,slug,team,league,subscriber_count,total_view_count,video_count,content_types,channel_url';
 const RENDERER = path.join(__dirname, 'og-preview', 'render_club_preview.py');
 const DEFAULT_SUPABASE_URL = 'https://dsxijgrpxsfywxuffbmt.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_iq6Dv3b9IYfNktis7WeZ-g_y7_DV0gm';
@@ -65,6 +67,17 @@ function writeBrowserDirectorySnapshot(rows) {
   return snapshot;
 }
 
+function writeDirectorySnapshot(rows) {
+  const { slimRow, sortDirectory } = require('./functions/_shared/creator-directory.js');
+  const snapshot = {
+    generatedAt: new Date().toISOString(),
+    rows: sortDirectory((rows || []).map(slimRow).filter(Boolean)),
+  };
+  fs.mkdirSync(path.dirname(DIRECTORY_SNAPSHOT_PATH), { recursive: true });
+  fs.writeFileSync(DIRECTORY_SNAPSHOT_PATH, JSON.stringify(snapshot) + '\n');
+  return snapshot;
+}
+
 function pythonBin() {
   return process.env.PYTHON || 'python3';
 }
@@ -99,9 +112,10 @@ async function fetchPublicStreamers() {
   const base = supabaseUrl.replace(/\/$/, '') + '/rest/v1/frfc_streamers?select=';
   const order = '&order=subscriber_count.desc.nullslast&limit=1000';
   const headers = { apikey: key, Authorization: 'Bearer ' + key, Accept: 'application/json' };
+  // One fetch feeds the OG cards, the server rank snapshot, and the browser directory.
   let res = await fetch(base + BROWSER_DIRECTORY_SELECT + order, { headers });
   if (!res.ok) {
-    res = await fetch(base + 'name,slug,team,league,subscriber_count,content_types,channel_url' + order, { headers });
+    res = await fetch(base + RANK_FALLBACK_SELECT + order, { headers });
   }
   if (!res.ok) throw new Error('streamers fetch HTTP ' + res.status);
   const rows = await res.json();
@@ -136,6 +150,7 @@ async function generateOgImages(opts) {
   let rows;
   try {
     rows = options.rows || await fetchPublicStreamers();
+    writeDirectorySnapshot(rows);
     writeBrowserDirectorySnapshot(rows);
   } catch (err) {
     const man = emptyManifest('fetch-failed: ' + (err && err.message ? err.message : err));
@@ -293,4 +308,14 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { generateOgImages, fetchPublicStreamers, emptyManifest, shouldRunFromCli, writeBrowserDirectorySnapshot, BROWSER_SNAPSHOT_PATH, BROWSER_DIRECTORY_SELECT };
+module.exports = {
+  generateOgImages,
+  fetchPublicStreamers,
+  emptyManifest,
+  shouldRunFromCli,
+  writeBrowserDirectorySnapshot,
+  writeDirectorySnapshot,
+  BROWSER_SNAPSHOT_PATH,
+  DIRECTORY_SNAPSHOT_PATH,
+  BROWSER_DIRECTORY_SELECT,
+};

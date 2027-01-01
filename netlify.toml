@@ -12,7 +12,7 @@
 # Bundle index.html with the creator-og / club-og functions so they can
 # read and rewrite the meta tags per creator / club.
 [functions."creator-og"]
-  included_files = ["index.html"]
+  included_files = ["index.html", "netlify/functions/_shared/creator-directory.json"]
 [functions."club-og"]
   included_files = ["index.html", "img/og/manifest.json"]
 [functions."news-article"]
@@ -213,7 +213,7 @@ schedule = "0 8 * * 1"
 # Monthly Verified stats card. Must sit above the /creators/* splat or
 # /creators/:slug/stats is swallowed by creator-og.
 [functions."creator-stats"]
-  included_files = ["index.html", "js/lib/verified.js"]
+  included_files = ["index.html", "js/lib/verified.js", "netlify/functions/_shared/creator-directory.json"]
 
 [[redirects]]
   from = "/creators/*/stats"
